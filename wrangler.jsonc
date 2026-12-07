@@ -1,0 +1,9 @@
+{
+  "name": "kodexhrm-client",
+  "compatibility_date": "2026-12-07",
+  "assets": {
+    "directory": "./dist",
+    "base_path": "/erp",
+    "not_found_handling": "single-page-application"
+  }
+}
