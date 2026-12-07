@@ -47,8 +47,10 @@ const leaveBucket = (leave) => {
 };
 
 const getWeekNo = (date) => {
-  const day = dayjs(date).date();
-  return Math.min(4, Math.floor((day - 1) / 7));
+  const d = dayjs(date);
+  if (!d.isValid()) return 0;
+  const day = d.date();
+  return Math.max(0, Math.min(3, Math.floor((day - 1) / 7)));
 };
 
 const buildAttendanceAreaPath = (trend) => {
@@ -172,6 +174,7 @@ const HRDashboardPage = ({ onNavigate }) => {
 
     attendanceRows.forEach((r) => {
       const i = getWeekNo(r.date);
+      if (!weeks[i]) return;
       const status = String(r.status || "").toUpperCase();
       if (status === "PRESENT") weeks[i].present += 1;
       else if (status === "LATE") weeks[i].late += 1;

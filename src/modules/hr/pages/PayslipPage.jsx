@@ -24,6 +24,8 @@ import {
   SearchOutlined,
   CheckCircleOutlined,
   DollarOutlined,
+  FilePdfOutlined,
+  ExclamationCircleOutlined,
 } from "@ant-design/icons";
 import {
   getPayslips,
@@ -32,8 +34,10 @@ import {
 } from "../hr.service";
 import { getDepartments } from "../../staff/staff.service";
 import { getAdminSettings } from "../../settings/settings.service";
+import { exportToCSV } from "../../../utils/exportCsv";
 import dayjs from "dayjs";
 import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 import html2canvas from "html2canvas";
 
 const { Option } = Select;
@@ -51,6 +55,8 @@ const PayslipPage = () => {
   const [previewModalVisible, setPreviewModalVisible] = useState(false);
   const [currentPayslip, setCurrentPayslip] = useState(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [regeneratingId, setRegeneratingId] = useState(null);
+  const [confirmRecord, setConfirmRecord] = useState(null);
   const [adminSettings, setAdminSettings] = useState(null);
 
   const payslipRef = useRef(null);
@@ -103,16 +109,29 @@ const PayslipPage = () => {
   };
 
   const handleRegenerate = async (payrollId) => {
+    if (!payrollId || regeneratingId) return;
+    setRegeneratingId(payrollId);
     try {
-      await regeneratePayslip(payrollId);
-      message.success("Payslip regenerated with updated payroll values");
-      fetchPayslipData();
+      const updatedPayslips = await regeneratePayslip(payrollId);
+      if (Array.isArray(updatedPayslips) && updatedPayslips.length > 0) {
+        setPayslips((prev) =>
+          prev.map((row) => {
+            const match = updatedPayslips.find((u) => u.id === row.id);
+            return match ? { ...row, ...match } : row;
+          })
+        );
+      }
+      await fetchPayslipData();
       if (previewModalVisible && currentPayslip?.payrollId === payrollId) {
         const full = await getPayslipById(currentPayslip.id);
         setCurrentPayslip(full);
       }
+      setConfirmRecord(null);
+      message.success("Payslip regenerated successfully with updated payroll values");
     } catch (err) {
-      message.error("Failed to regenerate payslip");
+      message.error(err?.response?.data?.message || "Failed to regenerate payslip");
+    } finally {
+      setRegeneratingId(null);
     }
   };
 
@@ -162,6 +181,165 @@ const PayslipPage = () => {
     window.print();
   };
 
+  const parseEarningsBreakdown = (eb) => {
+    if (!eb) return {};
+    if (typeof eb === "string") {
+      try {
+        return JSON.parse(eb);
+      } catch {
+        return {};
+      }
+    }
+    return eb;
+  };
+
+  const getPayslipExtraAllowance = (r) => {
+    const eb = parseEarningsBreakdown(r?.payroll?.earningsBreakdown);
+    if (eb && eb.EXTRA_ALLOWANCE !== undefined) {
+      return Number(eb.EXTRA_ALLOWANCE || 0);
+    }
+    const snapEarnings =
+      r?.snapshot?.salaryDetails?.earnings || r?.snapshot?.earnings || [];
+    const extraItem = snapEarnings.find(
+      (e) =>
+        typeof e?.label === "string" &&
+        e.label.toLowerCase().includes("extra allowance")
+    );
+    return Number(extraItem?.amount || 0);
+  };
+
+  const getPayslipBonus = (r) => {
+    if (r?.payroll && r.payroll.approvedBonus !== undefined) {
+      return Number(r.payroll.approvedBonus || 0);
+    }
+    const snapEarnings =
+      r?.snapshot?.salaryDetails?.earnings || r?.snapshot?.earnings || [];
+    const bonusItem = snapEarnings.find(
+      (e) =>
+        typeof e?.label === "string" &&
+        (e.label === "Bonus" || e.label.startsWith("Bonus /"))
+    );
+    return Number(bonusItem?.amount || 0);
+  };
+
+  const handleExportCSV = () => {
+    if (!payslips || payslips.length === 0) {
+      message.warning("No payslip records to export");
+      return;
+    }
+
+    const rows = payslips.map((r) => {
+      const p = r.payroll || {};
+      const extraAll = getPayslipExtraAllowance(r);
+      const bonus = getPayslipBonus(r);
+      const netPay = Number(p.netPayRounded || p.netSalary || 0);
+
+      return {
+        "Payslip No": r.payslipNumber || "",
+        "Employee ID": r.staff?.employeeId || "",
+        "Employee Name": r.staff?.name || "",
+        Department: r.staff?.department || "",
+        Designation: r.staff?.designation || "",
+        Month: r.month || "",
+        "Document Type":
+          r.type === "FORM_25B" ? "Form 25B-cum-Payslip" : "Employee Payslip",
+        "Basic Salary (INR)": Number(p.basicSalary || 0),
+        "DA (INR)": Number(p.da || 0),
+        "HRA (INR)": Number(p.hra || 0),
+        "Bonus (INR)": bonus,
+        "Extra Allowance (INR)": extraAll,
+        "Gross Pay (INR)": Number(p.grossSalary || 0),
+        "PF Deduction (INR)": Number(p.pfDeduction || 0),
+        "ESI Deduction (INR)": Number(p.esiDeduction || 0),
+        "LOP Deduction (INR)": Number(p.lopDeduction || 0),
+        "Total Deductions (INR)": Number(p.totalDeductions || 0),
+        "Net Pay (INR)": netPay,
+        "Generated At": r.generatedAt
+          ? dayjs(r.generatedAt).format("DD-MMM-YYYY HH:mm")
+          : "",
+      };
+    });
+
+    exportToCSV(
+      rows,
+      `${selectedType === "FORM_25B" ? "form-25b" : "payslips"}-${selectedMonth || "all"}.csv`
+    );
+    message.success("Payslip & Form 25B CSV exported");
+  };
+
+  const handleExportListPDF = () => {
+    if (!payslips || payslips.length === 0) {
+      message.warning("No payslip records to export");
+      return;
+    }
+
+    try {
+      const doc = new jsPDF("l", "pt", "a4");
+      const title =
+        selectedType === "FORM_25B"
+          ? `Form 25B-cum-Payslip Summary (${selectedMonth})`
+          : `Monthly Employee Payslip Summary (${selectedMonth})`;
+
+      doc.setFontSize(15);
+      doc.setFont("helvetica", "bold");
+      doc.text(
+        adminSettings?.schoolName || "TEXTILE MANUFACTURING MILLS PRIVATE LIMITED",
+        40,
+        36
+      );
+      doc.setFontSize(11);
+      doc.setFont("helvetica", "normal");
+      doc.text(title, 40, 54);
+
+      autoTable(doc, {
+        startY: 68,
+        margin: { left: 30, right: 30 },
+        head: [
+          [
+            "Payslip No",
+            "Emp ID",
+            "Employee Name",
+            "Department",
+            "Basic+DA",
+            "HRA",
+            "Bonus",
+            "Extra All.",
+            "Gross Pay",
+            "Total Ded.",
+            "Net Pay",
+          ],
+        ],
+        body: payslips.map((r) => {
+          const p = r.payroll || {};
+          return [
+            r.payslipNumber || "-",
+            r.staff?.employeeId || "-",
+            r.staff?.name || "-",
+            r.staff?.department || "-",
+            `Rs. ${Number((p.basicSalary || 0) + (p.da || 0)).toLocaleString("en-IN")}`,
+            `Rs. ${Number(p.hra || 0).toLocaleString("en-IN")}`,
+            `Rs. ${getPayslipBonus(r).toLocaleString("en-IN")}`,
+            `Rs. ${getPayslipExtraAllowance(r).toLocaleString("en-IN")}`,
+            `Rs. ${Number(p.grossSalary || 0).toLocaleString("en-IN")}`,
+            `Rs. ${Number(p.totalDeductions || 0).toLocaleString("en-IN")}`,
+            `Rs. ${Number(p.netPayRounded || p.netSalary || 0).toLocaleString("en-IN")}`,
+          ];
+        }),
+        theme: "grid",
+        headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 8 },
+        styles: { fontSize: 8, cellPadding: 4 },
+      });
+
+      doc.save(
+        `${selectedType === "FORM_25B" ? "Form_25B_Summary" : "Payslip_Summary"}_${selectedMonth}.pdf`
+      );
+      message.success("PDF summary exported");
+    } catch (err) {
+      console.error(err);
+      message.error("Failed to export PDF");
+    }
+  };
+
   const columns = [
     {
       title: "Payslip No.",
@@ -204,6 +382,34 @@ const PayslipPage = () => {
         ),
     },
     {
+      title: "Bonus",
+      key: "bonus",
+      render: (_, r) => {
+        const val = getPayslipBonus(r);
+        return val > 0 ? (
+          <Tag color="gold" style={{ fontWeight: 700 }}>
+            ₹{val.toLocaleString("en-IN")}
+          </Tag>
+        ) : (
+          "-"
+        );
+      },
+    },
+    {
+      title: "Extra Allowance",
+      key: "extraAllowance",
+      render: (_, r) => {
+        const val = getPayslipExtraAllowance(r);
+        return val > 0 ? (
+          <Tag color="cyan" style={{ fontWeight: 700 }}>
+            ₹{val.toLocaleString("en-IN")}
+          </Tag>
+        ) : (
+          "-"
+        );
+      },
+    },
+    {
       title: "Net Pay",
       key: "netPay",
       render: (_, r) => (
@@ -221,22 +427,48 @@ const PayslipPage = () => {
     {
       title: "Actions",
       key: "actions",
+      fixed: "right",
       render: (_, r) => (
-        <Space>
+        <Space size={6} wrap={false}>
           <Button
             size="small"
             type="primary"
             icon={<EyeOutlined />}
             onClick={() => handleOpenPreview(r)}
+            style={{
+              height: 28,
+              padding: "0 10px",
+              borderRadius: 8,
+              fontWeight: 600,
+              fontSize: 12,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+            }}
           >
             View / Print
           </Button>
           <Button
             size="small"
-            icon={<SyncOutlined />}
-            onClick={() => handleRegenerate(r.payrollId)}
+            icon={<SyncOutlined spin={regeneratingId === r.payrollId} />}
+            loading={regeneratingId === r.payrollId}
+            disabled={Boolean(regeneratingId)}
+            onClick={() => setConfirmRecord(r)}
+            style={{
+              height: 28,
+              padding: "0 10px",
+              borderRadius: 8,
+              fontWeight: 600,
+              fontSize: 12,
+              background: regeneratingId === r.payrollId ? "#e0e7ff" : "#eef2ff",
+              borderColor: "#c7d2fe",
+              color: "#3730a3",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+            }}
           >
-            Regenerate
+            {regeneratingId === r.payrollId ? "Regenerating..." : "Regenerate"}
           </Button>
         </Space>
       ),
@@ -253,7 +485,68 @@ const PayslipPage = () => {
     return l.includes("loan") || l.includes("கடன்") || l.includes("emi");
   };
 
+  // Normalize earnings so Bonus and Extra Allowance always appear clearly even on older snapshots
+  const normalizeEarnings = (rawEarnings, form25bMode) => {
+    const list = Array.isArray(rawEarnings) ? rawEarnings.map((e) => ({ ...e })) : [];
+    const eb = parseEarningsBreakdown(currentPayslip?.payroll?.earningsBreakdown);
+    const extraFromPayroll = Number(eb?.EXTRA_ALLOWANCE || 0);
+    const bonusFromPayroll =
+      currentPayslip?.payroll?.approvedBonus !== undefined
+        ? Number(currentPayslip.payroll.approvedBonus || 0)
+        : null;
+
+    const hasExtraRow = list.some(
+      (e) =>
+        typeof e.label === "string" &&
+        e.label.toLowerCase().includes("extra allowance")
+    );
+
+    const normalized = list.map((e) => {
+      if (typeof e.label !== "string") return e;
+      if (
+        e.label === "Bonus" ||
+        e.label.startsWith("Bonus /") ||
+        e.label.includes("Approved Bonus") ||
+        e.label === "Bonus / Incentive"
+      ) {
+        return {
+          ...e,
+          label: form25bMode ? "Bonus / போனஸ்" : "Bonus",
+          amount: bonusFromPayroll !== null ? bonusFromPayroll : e.amount,
+        };
+      }
+      if (e.label.toLowerCase().includes("extra allowance")) {
+        return {
+          ...e,
+          label: form25bMode ? "Extra Allowance / கூடுதல் படி" : "Extra Allowance",
+          amount: currentPayslip?.payroll ? extraFromPayroll : e.amount,
+        };
+      }
+      if (
+        !hasExtraRow &&
+        extraFromPayroll > 0 &&
+        (e.label.startsWith("Others /") || e.label === "Food & Others")
+      ) {
+        return {
+          ...e,
+          amount: Math.max(0, Number(e.amount || 0) - extraFromPayroll),
+        };
+      }
+      return e;
+    });
+
+    if (!hasExtraRow && currentPayslip?.payroll) {
+      normalized.push({
+        label: form25bMode ? "Extra Allowance / கூடுதல் படி" : "Extra Allowance",
+        amount: extraFromPayroll,
+      });
+    }
+
+    return normalized;
+  };
+
   // For Form 25B
+  const form25BEarnings = normalizeEarnings(snapshot.salaryDetails?.earnings, true);
   const form25BDeductions = (snapshot.paymentAndDeductions?.deductions || []).filter(
     (d) => !isLoanDeduction(d)
   );
@@ -262,6 +555,7 @@ const PayslipPage = () => {
   const form25BNetPay = Math.round(form25BGross - form25BTotalDeductions);
 
   // For Regular Payslip
+  const regularEarnings = normalizeEarnings(snapshot.earnings, false);
   const regularDeductions = (snapshot.deductions || []).filter(
     (d) => !isLoanDeduction(d)
   );
@@ -281,6 +575,27 @@ const PayslipPage = () => {
             Official Tamil Nadu Factories Act Form 25B-cum-Payslip and Textile Mill Monthly Payslips with Bilingual Tamil/English Layout.
           </p>
         </div>
+        <Space size="middle" wrap>
+          <Button
+            icon={<DownloadOutlined />}
+            onClick={handleExportCSV}
+            disabled={payslips.length === 0}
+            size="large"
+            style={{ borderRadius: 10 }}
+          >
+            Export CSV
+          </Button>
+          <Button
+            type="primary"
+            icon={<FilePdfOutlined />}
+            onClick={handleExportListPDF}
+            disabled={payslips.length === 0}
+            size="large"
+            style={{ borderRadius: 10 }}
+          >
+            Export PDF
+          </Button>
+        </Space>
       </div>
 
       {/* Filter Card */}
@@ -345,9 +660,108 @@ const PayslipPage = () => {
           columns={columns}
           rowKey="id"
           loading={loading}
+          scroll={{ x: "max-content" }}
           pagination={{ pageSize: 15 }}
         />
       </Card>
+
+      {/* Regenerate Confirmation Modal */}
+      <Modal
+        open={Boolean(confirmRecord)}
+        onCancel={() => {
+          if (!regeneratingId) setConfirmRecord(null);
+        }}
+        closable={!regeneratingId}
+        maskClosable={!regeneratingId}
+        width={480}
+        centered
+        title={
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <ExclamationCircleOutlined style={{ color: "#d97706", fontSize: 20 }} />
+            <span style={{ fontWeight: 700, fontSize: 16, color: "#0f172a" }}>
+              Confirm Payslip Regeneration
+            </span>
+          </div>
+        }
+        footer={[
+          <Button
+            key="cancel"
+            onClick={() => setConfirmRecord(null)}
+            disabled={Boolean(regeneratingId)}
+            style={{ borderRadius: 8, fontWeight: 600 }}
+          >
+            Cancel
+          </Button>,
+          <Button
+            key="confirm"
+            type="primary"
+            icon={<SyncOutlined />}
+            loading={Boolean(regeneratingId && confirmRecord?.payrollId === regeneratingId)}
+            disabled={Boolean(regeneratingId)}
+            onClick={() => handleRegenerate(confirmRecord?.payrollId)}
+            style={{
+              borderRadius: 8,
+              fontWeight: 600,
+              background: "#0f172a",
+              borderColor: "#0f172a",
+            }}
+          >
+            {regeneratingId ? "Regenerating..." : "Confirm & Regenerate"}
+          </Button>,
+        ]}
+      >
+        {confirmRecord && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 14, paddingTop: 8 }}>
+            <div
+              style={{
+                background: "#f8fafc",
+                border: "1px solid #e2e8f0",
+                borderRadius: 10,
+                padding: "12px 16px",
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: 10,
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 11, color: "#64748b", fontWeight: 600 }}>EMPLOYEE</div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: "#0f172a" }}>
+                  {confirmRecord.staff?.name || "-"}
+                </div>
+                <div style={{ fontSize: 12, color: "#475569" }}>
+                  {confirmRecord.staff?.employeeId || "-"}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 11, color: "#64748b", fontWeight: 600 }}>PAYSLIP MONTH</div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: "#0f172a" }}>
+                  {confirmRecord.month}
+                </div>
+                <div style={{ fontSize: 12, color: "#475569" }}>
+                  {confirmRecord.type === "FORM_25B"
+                    ? "Form 25B-cum-Payslip"
+                    : "Employee Payslip"}
+                </div>
+              </div>
+            </div>
+            <div
+              style={{
+                background: "#fffbeb",
+                border: "1px solid #fde68a",
+                borderRadius: 8,
+                padding: "10px 14px",
+                fontSize: 13,
+                color: "#92400e",
+                lineHeight: 1.5,
+              }}
+            >
+              Regenerating will refresh this payslip snapshot using the latest saved payroll,
+              bonus, and extra allowance figures for <strong>{confirmRecord.month}</strong> and
+              update the generated timestamp.
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* View & Print Modal */}
       <Modal
@@ -360,10 +774,19 @@ const PayslipPage = () => {
           </Button>,
           <Button
             key="regen"
-            icon={<SyncOutlined />}
-            onClick={() => handleRegenerate(currentPayslip?.payrollId)}
+            icon={<SyncOutlined spin={regeneratingId === currentPayslip?.payrollId} />}
+            loading={regeneratingId === currentPayslip?.payrollId}
+            disabled={Boolean(regeneratingId)}
+            onClick={() => setConfirmRecord(currentPayslip)}
+            style={{
+              borderRadius: 8,
+              fontWeight: 600,
+              background: "#eef2ff",
+              borderColor: "#c7d2fe",
+              color: "#3730a3",
+            }}
           >
-            Regenerate
+            {regeneratingId === currentPayslip?.payrollId ? "Regenerating..." : "Regenerate"}
           </Button>,
           <Button
             key="pdf"
@@ -565,11 +988,11 @@ const PayslipPage = () => {
                     <tbody>
                       {Array.from({
                         length: Math.max(
-                          snapshot.salaryDetails?.earnings?.length || 0,
+                          form25BEarnings.length,
                           form25BDeductions.length
                         ),
                       }).map((_, i) => {
-                        const earning = snapshot.salaryDetails?.earnings?.[i];
+                        const earning = form25BEarnings[i];
                         const deduction = form25BDeductions[i];
                         return (
                           <tr key={i} style={{ borderBottom: "1px solid #f1f5f9" }}>
@@ -710,11 +1133,11 @@ const PayslipPage = () => {
                     <tbody>
                       {Array.from({
                         length: Math.max(
-                          snapshot.earnings?.length || 0,
+                          regularEarnings.length,
                           regularDeductions.length
                         ),
                       }).map((_, i) => {
-                        const earning = snapshot.earnings?.[i];
+                        const earning = regularEarnings[i];
                         const deduction = regularDeductions[i];
                         return (
                           <tr key={i} style={{ borderBottom: "1px solid #f1f5f9" }}>

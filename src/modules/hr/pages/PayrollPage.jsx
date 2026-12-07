@@ -41,6 +41,7 @@ import {
   getPFESISettings,
   cancelPayrollLOP,
   updatePayrollManual,
+  getBonuses,
 } from "../hr.service";
 import { getAllStaff } from "../../staff/staff.service";
 import { getAdminSettings } from "../../settings/settings.service";
@@ -65,14 +66,18 @@ const PAY_STATUS_COLORS = {
 const PERMISSION_HOURS_LIMIT = 4; // 4 hrs/month
 
 const CATEGORY_LABELS = {
-  TEACHING_REGULAR: "Teaching Regular",
-  TEACHING_TRAINEE: "Teaching Trainee",
-  TEACHING_PART_TIME: "Part-Time Teacher",
-  NON_TEACHING_REGULAR: "Non-Teaching Regular",
-  NON_TEACHING_TRAINEE: "Non-Teaching Trainee",
-  NON_TEACHING_SECURITY: "Security (Daily Rate)",
-  NON_TEACHING_SPORTS: "Sports Staff (Daily Rate)",
-  NON_TEACHING_ACTING_DRIVER: "Acting Driver (Daily Rate)",
+  TEACHING_REGULAR: "Technical & Staff (Regular)",
+  TEACHING_TRAINEE: "Technical & Staff (Trainee)",
+  TEACHING_PART_TIME: "Part-Time Staff",
+  NON_TEACHING_REGULAR: "Core Workforce (Regular)",
+  NON_TEACHING_TRAINEE: "Core Workforce (Trainee)",
+  NON_TEACHING_SECURITY: "Security Personnel",
+  NON_TEACHING_SPORTS: "Operations Support",
+  NON_TEACHING_ACTING_DRIVER: "Contract / Daily-Rate Staff",
+  PRODUCTION_OPERATOR: "Production Operator",
+  PRODUCTION_SUPERVISOR: "Production Supervisor",
+  MAINTENANCE_STAFF: "Maintenance Staff",
+  OFFICE_STAFF: "Office Staff",
 };
 
 const isActingDriverCategory = (category) => category === "NON_TEACHING_ACTING_DRIVER";
@@ -143,23 +148,48 @@ const PayrollPage = ({ selfOnly: selfOnlyProp } = {}) => {
   const fetchPayroll = async () => {
     setLoading(true);
     try {
-      const params = { month: selectedMonth.format("YYYY-MM") };
+      const monthStr = selectedMonth.format("YYYY-MM");
+      const params = { month: monthStr };
       if (isSelfOnly && currentUser?.staffId) params.staffId = currentUser.staffId;
-      const data = await getPayroll(params);
-      const mapped = data.map((p) => ({
-        ...p,
-        staffName: p.staff?.name || p.staffName,
-        employeeId: p.staff?.employeeId || p.employeeId,
-        department: p.staff?.department || p.department,
-        designation: p.staff?.designation || p.designation,
-        category: p.staff?.category || p.category,
-        paymentMode: p.staff?.paymentMode || p.paymentMode,
-        fixedAdvanceDeduction: p.fixedAdvanceDeduction ?? p.loanEMIDeduction ?? 0,
-        salaryAdvanceDeduction: p.salaryAdvanceDeduction ?? p.advanceDeduction ?? 0,
-        otherAdvanceDeduction: p.otherAdvanceDeduction ?? p.otherDeductions ?? 0,
-        bonusIncentive: p.bonusIncentive ?? ((p.approvedBonus || 0) + (p.attendanceBonus || 0)),
-        extraAllowance: p.extraAllowance ?? ((p.overtimeAmount || 0) + (p.busFareAllowance || 0)),
-      }));
+      const [data, approvedBonuses] = await Promise.all([
+        getPayroll(params),
+        !isSelfOnly
+          ? getBonuses({ month: monthStr, approvalStatus: "APPROVED" }).catch(() => [])
+          : Promise.resolve([]),
+      ]);
+
+      const extraByStaff = {};
+      if (Array.isArray(approvedBonuses)) {
+        approvedBonuses.forEach((b) => {
+          if (typeof b?.description === "string" && b.description.startsWith("[EXTRA_ALLOWANCE]")) {
+            extraByStaff[b.staffId] = (extraByStaff[b.staffId] || 0) + Number(b.amount || 0);
+          }
+        });
+      }
+
+      const mapped = data.map((p) => {
+        const backendHasSeparatedExtra = Number(p.earningsBreakdown?.EXTRA_ALLOWANCE || 0) > 0;
+        const fallbackExtra = !backendHasSeparatedExtra ? (extraByStaff[p.staffId] || 0) : 0;
+        const rawBonus = p.bonusIncentive ?? ((p.approvedBonus || 0) + (p.attendanceBonus || 0));
+        const rawExtra = p.extraAllowance ?? ((p.overtimeAmount || 0) + (p.busFareAllowance || 0));
+        const adjustedBonus = fallbackExtra > 0 ? Math.max(0, rawBonus - fallbackExtra) : rawBonus;
+        const adjustedExtra = fallbackExtra > 0 ? rawExtra + fallbackExtra : rawExtra;
+
+        return {
+          ...p,
+          staffName: p.staff?.name || p.staffName,
+          employeeId: p.staff?.employeeId || p.employeeId,
+          department: p.staff?.department || p.department,
+          designation: p.staff?.designation || p.designation,
+          category: p.staff?.category || p.category,
+          paymentMode: p.staff?.paymentMode || p.paymentMode,
+          fixedAdvanceDeduction: p.fixedAdvanceDeduction ?? p.loanEMIDeduction ?? 0,
+          salaryAdvanceDeduction: p.salaryAdvanceDeduction ?? p.advanceDeduction ?? 0,
+          otherAdvanceDeduction: p.otherAdvanceDeduction ?? p.otherDeductions ?? 0,
+          bonusIncentive: adjustedBonus,
+          extraAllowance: adjustedExtra,
+        };
+      });
       setPayrollData(isSelfOnly && currentUser?.staffId ? mapped.filter(p => p.staffId === currentUser.staffId) : mapped);
     } catch {
       setPayrollData([]);
@@ -1081,6 +1111,7 @@ const PayrollPage = ({ selfOnly: selfOnlyProp } = {}) => {
                 type="primary"
                 icon={<CalculatorOutlined />}
                 onClick={() => {
+                  fetchSettings();
                   generateForm.setFieldsValue({ month: selectedMonth });
                   setGenerateModal(true);
                 }}
@@ -1235,21 +1266,37 @@ const PayrollPage = ({ selfOnly: selfOnlyProp } = {}) => {
         okText="Generate"
       >
         <Alert
-          message="Payroll Calculation Includes"
+          message="Payroll Calculation Includes (Live PF & ESI Configuration)"
           description={
             <ul style={{ margin: 0, paddingLeft: 16 }}>
-              <li><strong>Gross = Basic (50%) + HRA (30%) + Travel + Other Allowances</strong></li>
-              <li>PF: {settings?.pfEmployeeRate || 12}% employee on <em>Basic (50% of Gross)</em> + {settings?.pfEmployerRate || 12}% employer</li>
-              <li>ESI: {settings?.esiEmployeeRate || 0.75}% employee on <em>Basic+HRA (80% of Gross)</em> — skipped if daily wage &lt; ₹{settings?.esiDailyWageThreshold || 176}</li>
-              <li>LOP deduction: absent days × (Gross ÷ working days) — <em>skipped for part-time teachers</em></li>
-              <li>Security staff: present days × daily rate (default ₹400)</li>
-              <li>Sports staff: present days × daily rate (default ₹1500)</li>
-              <li>Acting driver: present days × per-day salary, no PF/ESI/PT/advance deductions</li>
-              <li>Professional Tax (if enabled)</li>
-              <li>Advance deductions: Fixed / Salary / Other (auto-deducted)</li>
-              <li><strong>Net = Gross − LOP − Employee PF − Employee ESI − Advances</strong></li>
+              <li>
+                <strong>Gross Salary =</strong> Basic ({settings?.basicRate ?? 50}%) + DA + HRA ({settings?.hraRate ?? 30}%)
+                {Number(settings?.travelAllowanceRate || 0) > 0 ? ` + Travel (${settings.travelAllowanceRate}%)` : ""}
+                {Number(settings?.otherAllowanceRate || 0) > 0 ? ` + Other (${settings.otherAllowanceRate}%)` : ""} + Allowances + Overtime + Approved Bonus
+              </li>
+              <li>
+                <strong>PF (Provident Fund):</strong>{" "}
+                {settings?.pfEnabled === false
+                  ? "Disabled"
+                  : `${settings?.pfEmployeeRate ?? 12}% employee + ${settings?.pfEmployerRate ?? 12}% employer on Basic + DA (capped at ₹${Number(settings?.pfWageLimit ?? 15000).toLocaleString("en-IN")})`}
+              </li>
+              <li>
+                <strong>ESI (State Insurance):</strong>{" "}
+                {settings?.esiEnabled === false
+                  ? "Disabled"
+                  : `${settings?.esiEmployeeRate ?? 0.75}% employee + ${settings?.esiEmployerRate ?? 3.25}% employer on Basic + DA + HRA (applicable if ≤ ₹${Number(settings?.esiWageLimit ?? 21000).toLocaleString("en-IN")} and daily wage ≥ ₹${settings?.esiDailyWageThreshold ?? 176})`}
+              </li>
+              <li>
+                <strong>PT (Professional Tax):</strong>{" "}
+                {settings?.ptEnabled
+                  ? `₹${Number(settings?.ptAmount ?? 200).toLocaleString("en-IN")}/month deducted directly from Gross Salary`
+                  : "Disabled"}
+              </li>
+              <li><strong>LOP Deduction:</strong> absent days × (Gross ÷ working days)</li>
+              <li><strong>Loans &amp; Advances:</strong> Loan EMI + Fixed / Salary / Other Advances (auto-deducted)</li>
+              <li><strong>Net = Gross − (Employee PF + Employee ESI + PT + LOP + Loans + Advances)</strong></li>
               <li><strong>CTC = Gross + Employer PF + Employer ESI</strong></li>
-              <li>Bonus/Incentive added separately after Net (via the gift icon)</li>
+              <li>Bonus/Incentive can also be adjusted separately after Net (via the gift icon)</li>
             </ul>
           }
           type="info"
@@ -1306,8 +1353,8 @@ const PayrollPage = ({ selfOnly: selfOnlyProp } = {}) => {
 
             {isActingDriverCategory(selectedPayslip.category) && (
               <Alert
-                message="Acting Driver Rule"
-                description="For acting drivers, salary is calculated as present days × per-day salary. PF, ESI, PT, and advance deductions are not applied."
+                message="Daily-Rate Staff Rule"
+                description="For daily-rate contract staff, salary is calculated as present days × per-day salary. PF, ESI, PT, and advance deductions are not applied."
                 type="info"
                 style={{ marginTop: 12 }}
               />
@@ -1324,13 +1371,13 @@ const PayrollPage = ({ selfOnly: selfOnlyProp } = {}) => {
               </thead>
               <tbody>
                 <tr>
-                  <td style={{ padding: 8, border: '1px solid #e0e0e0' }}>Basic Salary (50% Gross)</td>
+                  <td style={{ padding: 8, border: '1px solid #e0e0e0' }}>Basic Salary ({settings?.basicRate ?? 50}% Gross)</td>
                   <td style={{ padding: 8, border: '1px solid #e0e0e0', textAlign: 'right' }}>{(selectedPayslip.basicSalary || 0).toLocaleString('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 })}</td>
                   <td style={{ padding: 8, border: '1px solid #e0e0e0' }}>LOP Deduction</td>
                   <td style={{ padding: 8, border: '1px solid #e0e0e0', textAlign: 'right' }}>{(selectedPayslip.lopDeduction || 0).toLocaleString('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 })}</td>
                 </tr>
                 <tr>
-                  <td style={{ padding: 8, border: '1px solid #e0e0e0' }}>HRA (30% Gross)</td>
+                  <td style={{ padding: 8, border: '1px solid #e0e0e0' }}>HRA ({settings?.hraRate ?? 30}% Gross)</td>
                   <td style={{ padding: 8, border: '1px solid #e0e0e0', textAlign: 'right' }}>{(selectedPayslip.hra || 0).toLocaleString('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 })}</td>
                   <td style={{ padding: 8, border: '1px solid #e0e0e0' }}>PF Employee</td>
                   <td style={{ padding: 8, border: '1px solid #e0e0e0', textAlign: 'right' }}>{(selectedPayslip.pfDeduction || 0).toLocaleString('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 })}</td>

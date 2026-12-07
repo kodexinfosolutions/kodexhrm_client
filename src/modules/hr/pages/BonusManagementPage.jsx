@@ -31,7 +31,9 @@ import {
   TeamOutlined,
   ClockCircleOutlined,
   DeleteOutlined,
+  DownloadOutlined,
 } from "@ant-design/icons";
+import { exportToCSV } from "../../../utils/exportCsv";
 import {
   getBonuses,
   getBonusReports,
@@ -69,6 +71,13 @@ const PAYMENT_COLORS = {
   CANCELLED: "default",
 };
 
+const isExtraAllowanceRecord = (record) =>
+  typeof record?.description === "string" &&
+  record.description.startsWith("[EXTRA_ALLOWANCE]");
+
+const cleanAllowanceDescription = (desc) =>
+  typeof desc === "string" ? desc.replace(/^\[EXTRA_ALLOWANCE\]\s*/, "") : desc || "";
+
 const BonusManagementPage = () => {
   const [bonuses, setBonuses] = useState([]);
   const [reports, setReports] = useState(null);
@@ -89,17 +98,97 @@ const BonusManagementPage = () => {
 
   // Modals
   const [createModalVisible, setCreateModalVisible] = useState(false);
+  const [extraModalVisible, setExtraModalVisible] = useState(false);
   const [rejectModalVisible, setRejectModalVisible] = useState(false);
   const [selectedBonusId, setSelectedBonusId] = useState(null);
   const [createDeptFilter, setCreateDeptFilter] = useState(null);
+  const [extraDeptFilter, setExtraDeptFilter] = useState(null);
 
   const [createForm] = Form.useForm();
+  const [extraForm] = Form.useForm();
   const [rejectForm] = Form.useForm();
+  const extraCalcType = Form.useWatch("calculationType", extraForm);
 
   const filteredCreateStaff = useMemo(() => {
     if (!createDeptFilter || createDeptFilter === "ALL") return staffList;
     return staffList.filter((s) => s.department === createDeptFilter);
   }, [staffList, createDeptFilter]);
+
+  const filteredExtraStaff = useMemo(() => {
+    if (!extraDeptFilter || extraDeptFilter === "ALL") return staffList;
+    return staffList.filter((s) => s.department === extraDeptFilter);
+  }, [staffList, extraDeptFilter]);
+
+  // Client-side fallback for Allowance Reports & Type Breakdown
+  const allowanceReportData = useMemo(() => {
+    if (reports?.allowanceSummary) {
+      return {
+        summary: reports.allowanceSummary,
+        departmentWise: reports.allowanceDepartmentWise || [],
+        breakdown: reports.allowanceBreakdown || [],
+      };
+    }
+
+    const allowanceRows = bonuses.filter(isExtraAllowanceRecord);
+    const approvedRows = allowanceRows.filter((r) => r.approvalStatus === "APPROVED");
+    const paidRows = allowanceRows.filter((r) => r.paymentStatus === "PAID");
+    const totalAllowanceCreated = allowanceRows.reduce((s, r) => s + Number(r.amount || 0), 0);
+    const totalApprovedAmount = approvedRows.reduce((s, r) => s + Number(r.amount || 0), 0);
+    const totalPaidAmount = paidRows.reduce((s, r) => s + Number(r.amount || 0), 0);
+
+    const deptMap = {};
+    const typeMap = {};
+    allowanceRows.forEach((r) => {
+      const dept = r.staff?.department || "Unassigned";
+      if (!deptMap[dept]) deptMap[dept] = { totalAmount: 0, count: 0, paidAmount: 0 };
+      deptMap[dept].totalAmount += Number(r.amount || 0);
+      deptMap[dept].count += 1;
+      if (r.paymentStatus === "PAID") deptMap[dept].paidAmount += Number(r.amount || 0);
+
+      const label = cleanAllowanceDescription(r.description) || "Extra Allowance";
+      if (!typeMap[label]) typeMap[label] = { amount: 0, count: 0 };
+      typeMap[label].amount += Number(r.amount || 0);
+      typeMap[label].count += 1;
+    });
+
+    return {
+      summary: {
+        totalAllowanceCreated,
+        totalApprovedAmount,
+        totalPaidAmount,
+        pendingAmount: totalApprovedAmount - totalPaidAmount,
+        totalCount: allowanceRows.length,
+        approvedCount: approvedRows.length,
+        paidCount: paidRows.length,
+      },
+      departmentWise: Object.entries(deptMap).map(([department, d]) => ({ department, ...d })),
+      breakdown: Object.entries(typeMap).map(([label, d]) => ({ label, ...d })),
+    };
+  }, [reports, bonuses]);
+
+  // Bonus-only Reports & Type Breakdown (excluding Extra Allowance entries)
+  const bonusReportData = useMemo(() => {
+    const bonusRows = bonuses.filter((r) => !isExtraAllowanceRecord(r));
+    const deptMap = {};
+    const typeMap = {};
+    bonusRows.forEach((r) => {
+      const dept = r.staff?.department || "Unassigned";
+      if (!deptMap[dept]) deptMap[dept] = { totalAmount: 0, count: 0, paidAmount: 0 };
+      deptMap[dept].totalAmount += Number(r.amount || 0);
+      deptMap[dept].count += 1;
+      if (r.paymentStatus === "PAID") deptMap[dept].paidAmount += Number(r.amount || 0);
+
+      const key = r.bonusType || "OTHER_BONUS";
+      if (!typeMap[key]) typeMap[key] = { amount: 0, count: 0 };
+      typeMap[key].amount += Number(r.amount || 0);
+      typeMap[key].count += 1;
+    });
+
+    return {
+      departmentWise: Object.entries(deptMap).map(([department, d]) => ({ department, ...d })),
+      typeBreakdown: Object.entries(typeMap).map(([bonusType, d]) => ({ bonusType, ...d })),
+    };
+  }, [bonuses]);
 
   const fetchBonusData = async () => {
     try {
@@ -192,6 +281,96 @@ const BonusManagementPage = () => {
     }
   };
 
+  const handleOpenExtraModal = () => {
+    extraForm.resetFields();
+    setExtraDeptFilter(null);
+    extraForm.setFieldsValue({
+      calculationType: "FIXED",
+      bonusMonth: dayjs(selectedMonth),
+      amount: 500,
+      paymentMode: "BANK_TRANSFER",
+    });
+    setExtraModalVisible(true);
+  };
+
+  const handleDepartmentSelectInExtra = (deptName) => {
+    setExtraDeptFilter(deptName || null);
+    if (!deptName || deptName === "ALL") {
+      extraForm.setFieldsValue({ staffIds: staffList.map((s) => s.id) });
+      return;
+    }
+    const matchingStaff = staffList
+      .filter((s) => s.department === deptName)
+      .map((s) => s.id);
+    extraForm.setFieldsValue({ staffIds: matchingStaff });
+  };
+
+  const handleSaveExtraAllowance = async () => {
+    try {
+      const values = await extraForm.validateFields();
+      const remarks = (values.description || "Extra Allowance").trim();
+      const payload = {
+        staffIds: values.staffIds,
+        bonusType: "OTHER_BONUS",
+        calculationType: values.calculationType,
+        amount: values.calculationType === "FIXED" ? Number(values.amount || 0) : 0,
+        percentage: values.calculationType !== "FIXED" ? Number(values.percentage || 0) : undefined,
+        bonusMonth: values.bonusMonth.format("YYYY-MM"),
+        paymentDate: values.paymentDate ? values.paymentDate.format("YYYY-MM-DD") : undefined,
+        description: `[EXTRA_ALLOWANCE] ${remarks}`,
+        paymentMode: values.paymentMode,
+      };
+
+      const res = await createBonus(payload);
+      message.success(
+        res?.records?.length
+          ? `${res.records.length} extra allowance record(s) created successfully`
+          : res?.message || "Extra allowance created successfully"
+      );
+      setExtraModalVisible(false);
+      fetchBonusData();
+    } catch (err) {
+      console.error(err);
+      message.error(err?.response?.data?.message || "Failed to create extra allowance");
+    }
+  };
+
+  const handleExportCsv = () => {
+    if (!bonuses || bonuses.length === 0) {
+      message.warning("No bonus or extra allowance records to export");
+      return;
+    }
+
+    const exportRows = bonuses.map((r) => {
+      const isExtra = isExtraAllowanceRecord(r);
+      const bonusTypeObj = BONUS_TYPES.find((b) => b.value === r.bonusType);
+      const typeLabel = isExtra
+        ? "Extra Allowance"
+        : bonusTypeObj
+        ? bonusTypeObj.label.split("/")[0].trim()
+        : r.bonusType || "";
+
+      return {
+        "Employee ID": r.staff?.employeeId || "",
+        "Employee Name": r.staff?.name || "",
+        Department: r.staff?.department || "",
+        Designation: r.staff?.designation || "",
+        Category: isExtra ? "Extra Allowance" : "Bonus / Incentive",
+        Type: typeLabel,
+        Month: r.bonusMonth || "",
+        "Calculation Type": r.calculationType || "FIXED",
+        "Amount (INR)": Number(r.amount || 0),
+        "Approval Status": r.approvalStatus || "",
+        "Payment Status": r.paymentStatus || "",
+        "Payment Mode": r.paymentMode || "",
+        Remarks: cleanAllowanceDescription(r.description),
+      };
+    });
+
+    exportToCSV(exportRows, `bonus-and-allowance-${selectedMonth || "all"}.csv`);
+    message.success("Bonus & Extra Allowance CSV exported");
+  };
+
   const handleApprove = async (id) => {
     try {
       await approveBonus(id);
@@ -269,12 +448,29 @@ const BonusManagementPage = () => {
       ),
     },
     {
-      title: "Bonus Type",
+      title: "Bonus / Allowance Type",
       dataIndex: "bonusType",
       key: "bonusType",
-      render: (type) => {
+      render: (type, r) => {
+        const isExtra = isExtraAllowanceRecord(r);
         const item = BONUS_TYPES.find((b) => b.value === type);
-        return <Tag color="purple">{item ? item.label.split("/")[0] : type}</Tag>;
+        const remark = cleanAllowanceDescription(r.description);
+        return (
+          <div>
+            {isExtra ? (
+              <Tag color="cyan" style={{ whiteSpace: "normal", height: "auto", lineHeight: 1.4 }}>
+                Extra Allowance
+              </Tag>
+            ) : (
+              <Tag color="purple" style={{ whiteSpace: "normal", height: "auto", lineHeight: 1.4 }}>
+                {item ? item.label.split(" / ")[0].trim() : type}
+              </Tag>
+            )}
+            {remark ? (
+              <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>{remark}</div>
+            ) : null}
+          </div>
+        );
       },
     },
     {
@@ -376,15 +572,39 @@ const BonusManagementPage = () => {
             Create, approve, and track textile production, festival, and performance bonuses with seamless payroll integration.
           </p>
         </div>
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          onClick={handleOpenCreateModal}
-          size="large"
-          style={{ borderRadius: 10 }}
-        >
-          Add New Bonus Entry
-        </Button>
+        <Space size="middle" wrap>
+          <Button
+            icon={<DownloadOutlined />}
+            onClick={handleExportCsv}
+            size="large"
+            disabled={bonuses.length === 0}
+            style={{ borderRadius: 10 }}
+          >
+            Export CSV
+          </Button>
+          <Button
+            icon={<PlusOutlined />}
+            onClick={handleOpenExtraModal}
+            size="large"
+            style={{
+              borderRadius: 10,
+              borderColor: "#0891b2",
+              color: "#0891b2",
+              fontWeight: 600,
+            }}
+          >
+            Add Extra Allowance
+          </Button>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={handleOpenCreateModal}
+            size="large"
+            style={{ borderRadius: 10 }}
+          >
+            Add New Bonus Entry
+          </Button>
+        </Space>
       </div>
 
       {/* Metric Cards */}
@@ -585,13 +805,14 @@ const BonusManagementPage = () => {
               </span>
             ),
             children: (
-              <Row gutter={16}>
-                <Col span={14}>
+              <Row gutter={[16, 16]}>
+                <Col xs={24} lg={13}>
                   <Card title="Department-wise Bonus Summary" style={{ borderRadius: 16 }}>
                     <Table
-                      dataSource={reports?.departmentWise || []}
+                      dataSource={bonusReportData.departmentWise}
                       rowKey="department"
                       pagination={false}
+                      locale={{ emptyText: "No bonus entries for this month" }}
                       columns={[
                         { title: "Department", dataIndex: "department", key: "dept" },
                         { title: "Staff Count", dataIndex: "count", key: "count" },
@@ -599,24 +820,25 @@ const BonusManagementPage = () => {
                           title: "Total Amount",
                           dataIndex: "totalAmount",
                           key: "amt",
-                          render: (a) => `₹${Number(a).toLocaleString("en-IN")}`,
+                          render: (a) => `₹${Number(a || 0).toLocaleString("en-IN")}`,
                         },
                         {
                           title: "Paid Amount",
                           dataIndex: "paidAmount",
                           key: "paid",
-                          render: (a) => `₹${Number(a).toLocaleString("en-IN")}`,
+                          render: (a) => `₹${Number(a || 0).toLocaleString("en-IN")}`,
                         },
                       ]}
                     />
                   </Card>
                 </Col>
-                <Col span={10}>
+                <Col xs={24} lg={11}>
                   <Card title="Bonus Type Breakdown" style={{ borderRadius: 16 }}>
                     <Table
-                      dataSource={reports?.typeBreakdown || []}
+                      dataSource={bonusReportData.typeBreakdown}
                       rowKey="bonusType"
                       pagination={false}
+                      locale={{ emptyText: "No bonus entries for this month" }}
                       columns={[
                         {
                           title: "Type",
@@ -624,20 +846,162 @@ const BonusManagementPage = () => {
                           key: "type",
                           render: (t) => {
                             const b = BONUS_TYPES.find((x) => x.value === t);
-                            return b ? b.label.split("/")[0] : t;
+                            return (
+                              <span style={{ whiteSpace: "normal", wordBreak: "break-word", fontWeight: 500 }}>
+                                {b ? b.label.split(" / ")[0].trim() : t}
+                              </span>
+                            );
                           },
+                        },
+                        {
+                          title: "Count",
+                          dataIndex: "count",
+                          key: "count",
+                          width: 75,
+                          render: (c) => c ?? "-",
                         },
                         {
                           title: "Total Amount",
                           dataIndex: "amount",
                           key: "amt",
-                          render: (a) => `₹${Number(a).toLocaleString("en-IN")}`,
+                          width: 130,
+                          render: (a) => `₹${Number(a || 0).toLocaleString("en-IN")}`,
                         },
                       ]}
                     />
                   </Card>
                 </Col>
               </Row>
+            ),
+          },
+          {
+            key: "allowance-reports",
+            label: (
+              <span>
+                <FileDoneOutlined /> Extra Allowance Reports & Breakdown ({allowanceReportData.summary.totalCount || 0})
+              </span>
+            ),
+            children: (
+              <Space direction="vertical" size="large" style={{ width: "100%" }}>
+                <Row gutter={16}>
+                  <Col xs={12} sm={6}>
+                    <Card style={{ borderRadius: 16 }}>
+                      <Statistic
+                        title="Total Allowance"
+                        value={allowanceReportData.summary.totalAllowanceCreated || 0}
+                        prefix="₹"
+                        valueStyle={{ color: "#0891b2", fontWeight: 800 }}
+                      />
+                      <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>
+                        Total entries: {allowanceReportData.summary.totalCount || 0}
+                      </div>
+                    </Card>
+                  </Col>
+                  <Col xs={12} sm={6}>
+                    <Card style={{ borderRadius: 16 }}>
+                      <Statistic
+                        title="Approved Allowance"
+                        value={allowanceReportData.summary.totalApprovedAmount || 0}
+                        prefix="₹"
+                        valueStyle={{ color: "#10b981", fontWeight: 800 }}
+                      />
+                      <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>
+                        Approved count: {allowanceReportData.summary.approvedCount || 0}
+                      </div>
+                    </Card>
+                  </Col>
+                  <Col xs={12} sm={6}>
+                    <Card style={{ borderRadius: 16 }}>
+                      <Statistic
+                        title="Paid Allowance"
+                        value={allowanceReportData.summary.totalPaidAmount || 0}
+                        prefix="₹"
+                        valueStyle={{ color: "#0284c7", fontWeight: 800 }}
+                      />
+                      <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>
+                        Paid count: {allowanceReportData.summary.paidCount || 0}
+                      </div>
+                    </Card>
+                  </Col>
+                  <Col xs={12} sm={6}>
+                    <Card style={{ borderRadius: 16 }}>
+                      <Statistic
+                        title="Pending Allowance"
+                        value={allowanceReportData.summary.pendingAmount || 0}
+                        prefix="₹"
+                        valueStyle={{ color: "#f59e0b", fontWeight: 800 }}
+                      />
+                      <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>
+                        Awaiting disbursement
+                      </div>
+                    </Card>
+                  </Col>
+                </Row>
+
+                <Row gutter={[16, 16]}>
+                  <Col xs={24} lg={13}>
+                    <Card title="Department-wise Extra Allowance Summary" style={{ borderRadius: 16 }}>
+                      <Table
+                        dataSource={allowanceReportData.departmentWise}
+                        rowKey="department"
+                        pagination={false}
+                        locale={{ emptyText: "No extra allowance entries for this month" }}
+                        columns={[
+                          { title: "Department", dataIndex: "department", key: "dept" },
+                          { title: "Entries", dataIndex: "count", key: "count" },
+                          {
+                            title: "Total Allowance",
+                            dataIndex: "totalAmount",
+                            key: "amt",
+                            render: (a) => `₹${Number(a || 0).toLocaleString("en-IN")}`,
+                          },
+                          {
+                            title: "Paid Amount",
+                            dataIndex: "paidAmount",
+                            key: "paid",
+                            render: (a) => `₹${Number(a || 0).toLocaleString("en-IN")}`,
+                          },
+                        ]}
+                      />
+                    </Card>
+                  </Col>
+                  <Col xs={24} lg={11}>
+                    <Card title="Allowance Type / Reason Breakdown" style={{ borderRadius: 16 }}>
+                      <Table
+                        dataSource={allowanceReportData.breakdown}
+                        rowKey="label"
+                        pagination={false}
+                        locale={{ emptyText: "No extra allowance entries for this month" }}
+                        columns={[
+                          {
+                            title: "Allowance Reason / Type",
+                            dataIndex: "label",
+                            key: "label",
+                            render: (text) => (
+                              <span style={{ whiteSpace: "normal", wordBreak: "break-word", fontWeight: 500 }}>
+                                {text}
+                              </span>
+                            ),
+                          },
+                          {
+                            title: "Count",
+                            dataIndex: "count",
+                            key: "count",
+                            width: 75,
+                          },
+                          {
+                            title: "Total Amount",
+                            dataIndex: "amount",
+                            key: "amt",
+                            width: 130,
+                            render: (a) => `₹${Number(a || 0).toLocaleString("en-IN")}`,
+                          },
+                        ]}
+                      />
+                    </Card>
+                  </Col>
+                </Row>
+              </Space>
             ),
           },
         ]}
@@ -798,6 +1162,154 @@ const BonusManagementPage = () => {
               </Form.Item>
             </Col>
           </Row>
+        </Form>
+      </Modal>
+
+      {/* Extra Allowance Modal */}
+      <Modal
+        title="Add Extra Allowance"
+        open={extraModalVisible}
+        onCancel={() => setExtraModalVisible(false)}
+        onOk={handleSaveExtraAllowance}
+        okText="Create Extra Allowance"
+        width={650}
+      >
+        <Form form={extraForm} layout="vertical" style={{ marginTop: 12 }}>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item label="Quick-Fill by Department (Optional)">
+                <Select
+                  placeholder="Filter / Select entire department"
+                  allowClear
+                  value={extraDeptFilter}
+                  onChange={handleDepartmentSelectInExtra}
+                >
+                  <Option value="ALL">All Employees ({staffList.length})</Option>
+                  {departments.map((d) => (
+                    <Option key={d.id} value={d.name}>
+                      {d.name} ({staffList.filter((s) => s.department === d.name).length})
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item
+                name="bonusMonth"
+                label="Allowance Month"
+                rules={[{ required: true, message: "Select month" }]}
+              >
+                <DatePicker picker="month" style={{ width: "100%" }} />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+              <span style={{ fontWeight: 500 }}>
+                <span style={{ color: "#ff4d4f", marginRight: 4 }}>*</span>
+                Staff Members ({filteredExtraStaff.length} available)
+              </span>
+              <Space size="small">
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() => {
+                    extraForm.setFieldsValue({
+                      staffIds: filteredExtraStaff.map((s) => s.id),
+                    });
+                  }}
+                  style={{ padding: 0 }}
+                >
+                  Select All ({filteredExtraStaff.length})
+                </Button>
+                <span style={{ color: "#d9d9d9" }}>|</span>
+                <Button
+                  type="link"
+                  size="small"
+                  danger
+                  onClick={() => {
+                    extraForm.setFieldsValue({ staffIds: [] });
+                  }}
+                  style={{ padding: 0 }}
+                >
+                  Clear Selection
+                </Button>
+              </Space>
+            </div>
+            <Form.Item
+              name="staffIds"
+              rules={[{ required: true, message: "Select at least one employee" }]}
+            >
+              <Select
+                mode="multiple"
+                placeholder="Select employees or click 'Select All'"
+                showSearch
+                maxTagCount="responsive"
+                optionFilterProp="label"
+                options={filteredExtraStaff.map((s) => ({
+                  value: s.id,
+                  label: `${s.name} (${s.employeeId}) — ${s.department || "No Dept"}`,
+                }))}
+              />
+            </Form.Item>
+          </div>
+
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item
+                name="calculationType"
+                label="Calculation Type"
+                rules={[{ required: true }]}
+              >
+                <Select>
+                  <Option value="FIXED">Fixed Amount (₹)</Option>
+                  <Option value="PERCENTAGE_OF_BASIC">% of Basic Salary</Option>
+                  <Option value="PERCENTAGE_OF_GROSS">% of Gross Salary</Option>
+                </Select>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              {extraCalcType && extraCalcType !== "FIXED" ? (
+                <Form.Item
+                  name="percentage"
+                  label="Percentage (%)"
+                  rules={[{ required: true, message: "Enter percentage" }]}
+                >
+                  <InputNumber min={0} max={100} suffix="%" style={{ width: "100%" }} />
+                </Form.Item>
+              ) : (
+                <Form.Item
+                  name="amount"
+                  label="Extra Allowance Amount (₹)"
+                  rules={[{ required: true, message: "Enter amount" }]}
+                >
+                  <InputNumber min={0} prefix="₹" style={{ width: "100%" }} />
+                </Form.Item>
+              )}
+            </Col>
+          </Row>
+
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="paymentDate" label="Target Payment Date">
+                <DatePicker style={{ width: "100%" }} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="paymentMode" label="Payment Mode">
+                <Select>
+                  <Option value="BANK_TRANSFER">Bank Direct / Transfer</Option>
+                  <Option value="CASH">Cash</Option>
+                  <Option value="CHEQUE">Cheque</Option>
+                </Select>
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Form.Item name="description" label="Allowance Reason / Remarks">
+            <Input placeholder="e.g. Travel Allowance, Night Shift, Special Duty" />
+          </Form.Item>
         </Form>
       </Modal>
 

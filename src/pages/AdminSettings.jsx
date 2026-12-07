@@ -179,6 +179,7 @@ const AdminSettings = () => {
         enableStaffModule: true,
         enableShiftModule: true,
         enableBiometricModule: true,
+        enableManualOvertimeEntry: false,
         ...data,
         schoolName:
           data?.schoolName &&
@@ -609,6 +610,7 @@ const AdminSettings = () => {
     enableStaffModule: true,
     enableShiftModule: true,
     enableBiometricModule: true,
+    enableManualOvertimeEntry: false,
   }}
 >
             <Row gutter={16}>
@@ -678,7 +680,7 @@ const AdminSettings = () => {
               <span style={{ width: 3, height: 20, background: '#44ddc1', borderRadius: 9999, display: 'inline-block' }} />
               <span style={{ fontFamily: "'Manrope', sans-serif", fontSize: 14, fontWeight: 700, color: '#43474d' }}>Core Enterprise Modules</span>
             </div>
-            <Row gutter={16}>
+            <Row gutter={[16, 12]}>
               <Col span={6}>
                 <Form.Item name="enableStaffModule" label="Enable Staff Management Module" valuePropName="checked">
                   <Switch />
@@ -696,6 +698,11 @@ const AdminSettings = () => {
               </Col>
               <Col span={6}>
                 <Form.Item name="enableBiometricModule" label="Enable Biometric / eSSL Integration" valuePropName="checked">
+                  <Switch />
+                </Form.Item>
+              </Col>
+              <Col span={6}>
+                <Form.Item name="enableManualOvertimeEntry" label="Enable Manual Overtime Entry" valuePropName="checked">
                   <Switch />
                 </Form.Item>
               </Col>

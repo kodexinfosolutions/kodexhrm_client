@@ -4,21 +4,32 @@ import {
   Button,
   Card,
   DatePicker,
+  Form,
   Input,
+  InputNumber,
   Modal,
   Popconfirm,
   Select,
   Space,
+  Switch,
   Table,
   Tag,
   Typography,
   message,
 } from 'antd';
-import { CheckOutlined, CloseOutlined, ClockCircleOutlined, SyncOutlined } from '@ant-design/icons';
+import {
+  CheckOutlined,
+  CloseOutlined,
+  ClockCircleOutlined,
+  PlusOutlined,
+  SyncOutlined,
+} from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { hrRulesApi, OvertimeRecord } from '../api/hrRulesApi';
 import { useOvertimeRecords } from '../hooks/useHrRules';
+import { getAdminSettings } from '../../settings/settings.service';
+import { getAllStaff } from '../../staff/staff.service';
 
 const { Title, Text } = Typography;
 
@@ -42,6 +53,20 @@ const OvertimeManagementPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [manualModalOpen, setManualModalOpen] = useState(false);
+  const [manualForm] = Form.useForm();
+
+  const { data: adminSettings } = useQuery({
+    queryKey: ['admin-settings'],
+    queryFn: getAdminSettings,
+  });
+  const manualOtEnabled = Boolean(adminSettings?.enableManualOvertimeEntry);
+
+  const { data: staffList = [] } = useQuery({
+    queryKey: ['staff', 'all-for-overtime'],
+    queryFn: () => getAllStaff(),
+    enabled: manualOtEnabled,
+  });
 
   const { data: records = [], isLoading } = useOvertimeRecords({
     month,
@@ -81,6 +106,19 @@ const OvertimeManagementPage: React.FC = () => {
       qc.invalidateQueries({ queryKey: ['hr-rules', 'overtime'] });
     },
     onError: (err: any) => message.error(err?.response?.data?.message || 'Rejection failed'),
+  });
+
+  const createManualMutation = useMutation({
+    mutationFn: (payload: any) => hrRulesApi.createOvertimeRecord(payload),
+    onSuccess: () => {
+      message.success('Manual overtime entry saved');
+      setManualModalOpen(false);
+      manualForm.resetFields();
+      qc.invalidateQueries({ queryKey: ['hr-rules', 'overtime'] });
+      qc.invalidateQueries({ queryKey: ['hr-rules', 'dashboard-metrics'] });
+    },
+    onError: (err: any) =>
+      message.error(err?.response?.data?.message || 'Failed to save manual overtime'),
   });
 
   const columns = [
@@ -179,21 +217,43 @@ const OvertimeManagementPage: React.FC = () => {
           </Space>
         }
         extra={
-          <Button
-            type="primary"
-            icon={<SyncOutlined spin={syncEsslMutation.isPending} />}
-            loading={syncEsslMutation.isPending}
-            onClick={() => syncEsslMutation.mutate()}
-          >
-            Fetch Overtime from ESSL
-          </Button>
+          <Space>
+            {manualOtEnabled && (
+              <Button
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  manualForm.setFieldsValue({
+                    date: dayjs(),
+                    type: 'REGULAR',
+                    actualHours: 1,
+                    autoApprove: false,
+                  });
+                  setManualModalOpen(true);
+                }}
+              >
+                Add Manual Overtime
+              </Button>
+            )}
+            <Button
+              type="primary"
+              icon={<SyncOutlined spin={syncEsslMutation.isPending} />}
+              loading={syncEsslMutation.isPending}
+              onClick={() => syncEsslMutation.mutate()}
+            >
+              Fetch Overtime from ESSL
+            </Button>
+          </Space>
         }
       >
         <Alert
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          message="Overtime is automatically fetched from ESSL biometric punch logs and synced attendance — manual overtime entry is disabled."
+          message={
+            manualOtEnabled
+              ? 'Overtime is fetched from ESSL biometric punch logs, and manual overtime entry is enabled in Admin Settings.'
+              : 'Overtime is automatically fetched from ESSL biometric punch logs and synced attendance — manual overtime entry is disabled (enable in Admin Settings if needed).'
+          }
         />
 
         <Space wrap style={{ marginBottom: 16 }}>
@@ -258,6 +318,88 @@ const OvertimeManagementPage: React.FC = () => {
           value={rejectReason}
           onChange={(e) => setRejectReason(e.target.value)}
         />
+      </Modal>
+
+      <Modal
+        title="Add Manual Overtime Entry"
+        open={manualModalOpen}
+        onCancel={() => setManualModalOpen(false)}
+        confirmLoading={createManualMutation.isPending}
+        okText="Save Overtime"
+        onOk={async () => {
+          try {
+            const values = await manualForm.validateFields();
+            createManualMutation.mutate({
+              staffId: values.staffId,
+              date: values.date.format('YYYY-MM-DD'),
+              type: values.type,
+              actualHours: Number(values.actualHours),
+              notes: values.notes || undefined,
+              autoApprove: Boolean(values.autoApprove),
+            });
+          } catch {
+            // validation handled by Form
+          }
+        }}
+      >
+        <Form form={manualForm} layout="vertical" style={{ marginTop: 12 }}>
+          <Form.Item
+            name="staffId"
+            label="Employee"
+            rules={[{ required: true, message: 'Please select an employee' }]}
+          >
+            <Select
+              showSearch
+              optionFilterProp="label"
+              placeholder="Select employee"
+              options={(Array.isArray(staffList) ? staffList : []).map((s: any) => ({
+                value: s.id,
+                label: `${s.name} (${s.employeeId})`,
+              }))}
+            />
+          </Form.Item>
+          <Space style={{ width: '100%' }} size={12} align="start">
+            <Form.Item
+              name="date"
+              label="Date"
+              rules={[{ required: true, message: 'Please select a date' }]}
+              style={{ flex: 1 }}
+            >
+              <DatePicker style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item
+              name="type"
+              label="OT Type"
+              rules={[{ required: true, message: 'Select OT type' }]}
+              style={{ flex: 1 }}
+            >
+              <Select
+                options={[
+                  { value: 'REGULAR', label: 'Regular OT' },
+                  { value: 'SUNDAY', label: 'Sunday OT' },
+                  { value: 'HOLIDAY', label: 'Holiday OT' },
+                ]}
+              />
+            </Form.Item>
+          </Space>
+          <Form.Item
+            name="actualHours"
+            label="Actual Overtime Hours"
+            rules={[{ required: true, message: 'Enter overtime hours' }]}
+          >
+            <InputNumber min={0.25} max={24} step={0.5} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="notes" label="Notes / Reason">
+            <Input.TextArea rows={2} placeholder="Optional remarks" />
+          </Form.Item>
+          <Form.Item
+            name="autoApprove"
+            label="Auto-Approve Immediately"
+            valuePropName="checked"
+          >
+            <Switch />
+          </Form.Item>
+        </Form>
       </Modal>
     </div>
   );

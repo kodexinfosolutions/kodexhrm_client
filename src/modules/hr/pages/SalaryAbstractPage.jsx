@@ -1,22 +1,16 @@
 import React, { useEffect, useState } from "react";
 import { message } from "antd";
 import { getSalaryAbstract } from "../hr.service";
+import { getAdminSettings } from "../../settings/settings.service";
 import { hasPermission, PERMISSIONS } from "../../../utils/permissions";
 import jsPDF from "jspdf";
-import "jspdf-autotable";
+import autoTable from "jspdf-autotable";
 
 const fmt = (v) => {
   const n = Math.round(Number(v || 0));
   return n === 0 ? "0" : "₹" + n.toLocaleString("en-IN");
 };
 const fmtRaw = (v) => Math.round(Number(v || 0)).toLocaleString("en-IN");
-
-const CATEGORY_LABELS = {
-  TEACHING_REGULAR: "TEACHING STAFF - REGULAR",
-  TEACHING_TRAINEE: "TEACHING STAFF - TRAINEES",
-  NON_TEACHING_REGULAR: "NON - TEACHING STAFF - REGULAR",
-  NON_TEACHING_TRAINEE: "NON TEACHING STAFF - TRAINEES",
-};
 
 const SalaryAbstractPage = () => {
   const canViewPayroll = hasPermission(PERMISSIONS.HR_PAYROLL_READ);
@@ -25,7 +19,12 @@ const SalaryAbstractPage = () => {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   });
   const [data, setData] = useState(null);
+  const [adminSettings, setAdminSettings] = useState(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    getAdminSettings().then(setAdminSettings).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!month) return;
@@ -47,15 +46,20 @@ const SalaryAbstractPage = () => {
   })();
 
   const exportPDF = () => {
+    if (!rows || rows.length === 0) {
+      message.warning("No salary abstract data to export");
+      return;
+    }
     const doc = new jsPDF("landscape", "mm", "a4");
+    const companyName = adminSettings?.schoolName || "KODEX HRM";
     doc.setFontSize(16);
-    doc.text("P.S.F. MATRIC HR SEC SCHOOL", 148, 15, { align: "center" });
+    doc.text(companyName.toUpperCase(), 148, 15, { align: "center" });
     doc.setFontSize(12);
-    doc.text(`SALARY ABSTRACT FOR THE MONTH OF ${monthLabel}`, 148, 23, { align: "center" });
+    doc.text(`DEPARTMENT-WISE SALARY ABSTRACT FOR THE MONTH OF ${monthLabel}`, 148, 23, { align: "center" });
 
-    const head = [["", "GROSS", "EXTRA", "TOTAL GROSS", "BASIC", "PF", "ESI", "FIXED ADVANCE", "SALARY ADVANCE", "OTHER ADVANCE", "TAKE HOME"]];
+    const head = [["DEPARTMENT", "GROSS", "EXTRA", "TOTAL GROSS", "BASIC", "PF", "ESI", "FIXED ADVANCE", "SALARY ADVANCE", "OTHER ADVANCE", "TAKE HOME"]];
     const body = rows.map((r) => [
-      CATEGORY_LABELS[r.category] || r.category,
+      `${r.department} (${r.staffCount})`,
       fmtRaw(r.grossSalary), fmtRaw(r.extraAllowance), fmtRaw(r.totalGross),
       r.basicSalary > 0 ? fmtRaw(r.basicSalary) : "-",
       r.pfDeduction > 0 ? fmtRaw(r.pfDeduction) : "-",
@@ -66,14 +70,15 @@ const SalaryAbstractPage = () => {
       fmtRaw(r.netSalary),
     ]);
     body.push([
-      "TOTAL",
+      `TOTAL (${gt.staffCount || 0})`,
       fmtRaw(gt.grossSalary), fmtRaw(gt.extraAllowance), fmtRaw(gt.totalGross),
       fmtRaw(gt.basicSalary), fmtRaw(gt.pfDeduction), fmtRaw(gt.esiDeduction),
       fmtRaw(gt.fixedAdvance), fmtRaw(gt.salaryAdvance), fmtRaw(gt.otherAdvance),
       fmtRaw(gt.netSalary),
     ]);
-    doc.autoTable({ head, body, startY: 30, styles: { fontSize: 8 }, headStyles: { fillColor: [0, 21, 42] } });
+    autoTable(doc, { head, body, startY: 30, styles: { fontSize: 8 }, headStyles: { fillColor: [0, 21, 42] } });
     doc.save(`salary-abstract-${month}.pdf`);
+    message.success("Salary abstract PDF exported");
   };
 
   if (!canViewPayroll) {
@@ -100,7 +105,7 @@ const SalaryAbstractPage = () => {
             Salary Abstract
           </h2>
           <p className="text-on-surface-variant text-sm mt-1">
-            Category-wise monthly salary summary — Gross, PF, ESI, Advances, Take Home.
+            Department-wise monthly salary summary — Gross, PF, ESI, Advances, Take Home.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -148,8 +153,8 @@ const SalaryAbstractPage = () => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-surface-container-low">
-                  {["", "Gross", "Extra", "Total Gross", "Basic", "PF", "ESI", "Fixed Advance", "Salary Advance", "Other Advance", "Take Home"].map((h) => (
-                    <th key={h} className={`py-3.5 px-5 text-[10px] font-bold text-on-surface-variant uppercase tracking-widest ${h ? "text-right" : ""}`}>{h}</th>
+                  {["Department", "Gross", "Extra", "Total Gross", "Basic", "PF", "ESI", "Fixed Advance", "Salary Advance", "Other Advance", "Take Home"].map((h, idx) => (
+                    <th key={h} className={`py-3.5 px-5 text-[10px] font-bold text-on-surface-variant uppercase tracking-widest ${idx > 0 ? "text-right" : ""}`}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -164,8 +169,11 @@ const SalaryAbstractPage = () => {
                 ) : (
                   <>
                     {rows.map((r, idx) => (
-                      <tr key={r.category} className={`hover:bg-surface-container-low/30 transition-colors ${idx % 2 === 0 ? "bg-white" : "bg-surface-container-low/20"}`}>
-                        <td className="py-4 px-5 font-bold text-sm text-primary whitespace-nowrap">{CATEGORY_LABELS[r.category] || r.category}</td>
+                      <tr key={r.department} className={`hover:bg-surface-container-low/30 transition-colors ${idx % 2 === 0 ? "bg-white" : "bg-surface-container-low/20"}`}>
+                        <td className="py-4 px-5 font-bold text-sm text-primary whitespace-nowrap">
+                          {r.department}
+                          <span className="ml-2 text-xs font-medium text-on-surface-variant">({r.staffCount})</span>
+                        </td>
                         <td className="py-4 px-5 text-right text-sm font-medium">{fmt(r.grossSalary)}</td>
                         <td className="py-4 px-5 text-right text-sm font-medium">{r.extraAllowance > 0 ? fmt(r.extraAllowance) : "-"}</td>
                         <td className="py-4 px-5 text-right text-sm font-bold">{fmt(r.totalGross)}</td>

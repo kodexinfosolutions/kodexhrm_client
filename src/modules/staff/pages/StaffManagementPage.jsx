@@ -75,6 +75,7 @@ import {
   getSalaryComponents,
   getEmployeeSalaryStructure,
   saveEmployeeSalaryStructure,
+  getPFESISettings,
 } from "../../hr/hr.service";
 import dayjs from "dayjs";
 import { hasPermission, PERMISSIONS } from "../../../utils/permissions";
@@ -289,6 +290,7 @@ const StaffManagementPage = () => {
   const [salaryHistory, setSalaryHistory] = useState([]);
   const [salaryLoading, setSalaryLoading] = useState(false);
   const [savingSalary, setSavingSalary] = useState(false);
+  const [statutorySettings, setStatutorySettings] = useState(null);
 
   const [form] = Form.useForm();
   const [docForm] = Form.useForm();
@@ -299,16 +301,18 @@ const StaffManagementPage = () => {
 
   const fetchMasters = async () => {
     try {
-      const [deps, desigs, machs, shs] = await Promise.all([
+      const [deps, desigs, machs, shs, statSettings] = await Promise.all([
         getDepartments().catch(() => []),
         getDesignations().catch(() => []),
         getMachineries().catch(() => []),
         getShifts().catch(() => []),
+        getPFESISettings().catch(() => null),
       ]);
       setDepartments(Array.isArray(deps) ? deps : []);
       setDesignations(Array.isArray(desigs) ? desigs : []);
       setMachineries(Array.isArray(machs) ? machs : []);
       setShifts(Array.isArray(shs) ? shs : []);
+      if (statSettings) setStatutorySettings(statSettings);
     } catch {
       // ignore
     }
@@ -384,7 +388,7 @@ const StaffManagementPage = () => {
     }
   };
 
-  const populateStructureFromSalary = (gross, pf = true, esi = true, comps = salaryComponents) => {
+  const buildEarningsFromGross = (gross, comps = salaryComponents) => {
     const grossVal = Number(gross || 0);
     const earnings = (comps || [])
       .filter((c) => c.type === "EARNING")
@@ -394,8 +398,6 @@ const StaffManagementPage = () => {
         else if (c.code === "DA") val = Math.round(grossVal * 0.15);
         else if (c.code === "HRA") val = Math.round(grossVal * 0.2);
         else if (c.code === "CONVEYANCE") val = Math.round(grossVal * 0.1);
-        else if (c.code === "ATTENDANCE_BONUS") val = grossVal > 0 ? 500 : 0;
-        else if (c.defaultValue) val = Number(c.defaultValue);
         return {
           componentId: c.id,
           name: c.name,
@@ -406,6 +408,27 @@ const StaffManagementPage = () => {
           isMonthly: true,
         };
       });
+
+    // Auto-distribute any remaining difference into the balancing allowance component if supported
+    if (grossVal > 0 && earnings.length > 0) {
+      const allocatedTotal = earnings.reduce((sum, e) => sum + Number(e.value || 0), 0);
+      const remainder = Math.round(grossVal - allocatedTotal);
+      if (remainder > 0) {
+        const balancingComp =
+          earnings.find((e) => e.code === "OTHER_ALLOWANCE") ||
+          earnings.find((e) => e.code === "SPECIAL_ALLOWANCE") ||
+          earnings.find((e) => e.name?.toLowerCase().includes("other allowance"));
+        if (balancingComp) {
+          balancingComp.value = Number(balancingComp.value || 0) + remainder;
+        }
+      }
+    }
+
+    return earnings;
+  };
+
+  const populateStructureFromSalary = (gross, pf = true, esi = true, comps = salaryComponents) => {
+    const earnings = buildEarningsFromGross(gross, comps);
 
     const deductions = (comps || [])
       .filter((c) => {
@@ -442,7 +465,7 @@ const StaffManagementPage = () => {
   const handleGrossSalaryChange = (newGross) => {
     form.setFieldsValue({ salary: newGross });
     const grossVal = Number(newGross || 0);
-    if (grossVal > 0 && salaryComponents.length > 0) {
+    if (salaryComponents.length > 0) {
       const pf = form.getFieldValue("pfEnabled") ?? true;
       const esi = form.getFieldValue("esiEnabled") ?? true;
       populateStructureFromSalary(grossVal, pf, esi, salaryComponents);
@@ -491,15 +514,14 @@ const StaffManagementPage = () => {
       }
     }
 
-    const defaultSalary = 18000;
-    populateStructureFromSalary(defaultSalary, true, true, comps);
+    populateStructureFromSalary(0, true, true, comps);
 
     try {
       const response = await getNextEmployeeId();
       form.setFieldsValue({
         employeeId: response?.employeeId || "",
         joiningDate: dayjs(),
-        salary: defaultSalary,
+        salary: undefined,
         pfEnabled: true,
         esiEnabled: true,
         paymentMode: "BANK_TRANSFER",
@@ -511,7 +533,7 @@ const StaffManagementPage = () => {
       form.setFieldsValue({
         employeeId: "",
         joiningDate: dayjs(),
-        salary: defaultSalary,
+        salary: undefined,
         pfEnabled: true,
         esiEnabled: true,
       });
@@ -685,7 +707,6 @@ const StaffManagementPage = () => {
             effectiveFrom: effectiveFrom ? effectiveFrom.format("YYYY-MM-DD") : dayjs().format("YYYY-MM-DD"),
             grossSalary: Number(payload.salary || calculatedSalary.grossPay || 0),
             items,
-            components: items,
             remarks: salaryRemarks || "Structure Setup",
           });
         } catch (salaryErr) {
@@ -789,25 +810,7 @@ const StaffManagementPage = () => {
         setEffectiveFrom(dayjs());
         setSalaryRemarks("Initial Structure Setup");
         const gross = Number(record.salary || 18000);
-        const defaultEarnings = (comps || [])
-          .filter((c) => c.type === "EARNING")
-          .map((c) => {
-            let val = 0;
-            if (c.code === "BASIC") val = Math.round(gross * 0.5);
-            else if (c.code === "DA") val = Math.round(gross * 0.15);
-            else if (c.code === "HRA") val = Math.round(gross * 0.2);
-            else if (c.code === "CONVEYANCE") val = Math.round(gross * 0.1);
-            else if (c.code === "ATTENDANCE_BONUS") val = 500;
-            return {
-              componentId: c.id,
-              name: c.name,
-              code: c.code,
-              calculationType: c.calculationType,
-              value: val,
-              baseComponentId: null,
-              isMonthly: true,
-            };
-          });
+        const defaultEarnings = buildEarningsFromGross(gross, comps);
         const isPf = (record.staffStatutory?.pfEnabled !== undefined ? record.staffStatutory.pfEnabled : structData?.staff?.pfEnabled) !== false && !record.staffStatutory?.isStipend;
         const isEsi = (record.staffStatutory?.esiEnabled !== undefined ? record.staffStatutory.esiEnabled : structData?.staff?.esiEnabled) !== false && !record.staffStatutory?.isStipend;
 
@@ -842,6 +845,9 @@ const StaffManagementPage = () => {
       setSalaryLoading(false);
     }
   };
+
+  const pfEnabledWatch = Form.useWatch("pfEnabled", form);
+  const esiEnabledWatch = Form.useWatch("esiEnabled", form);
 
   const calculatedSalary = useMemo(() => {
     let gross = 0;
@@ -906,6 +912,10 @@ const StaffManagementPage = () => {
     const isPfApplicable = (pfFormVal !== undefined ? pfFormVal : salaryStaff?.staffStatutory?.pfEnabled) !== false && !salaryStaff?.staffStatutory?.isStipend;
     const isEsiApplicable = (esiFormVal !== undefined ? esiFormVal : salaryStaff?.staffStatutory?.esiEnabled) !== false && !salaryStaff?.staffStatutory?.isStipend;
 
+    const pfWageLimit = Number(statutorySettings?.pfWageLimit ?? 15000);
+    const esiWageLimit = Number(statutorySettings?.esiWageLimit ?? 21000);
+    const esiDailyThreshold = Number(statutorySettings?.esiDailyWageThreshold ?? 176);
+
     let totalDeductions = 0;
     employeeDeductions.forEach((d) => {
       if ((d.code === "PF" || d.name?.toUpperCase().includes("PROVIDENT")) && !isPfApplicable) return;
@@ -919,18 +929,22 @@ const StaffManagementPage = () => {
       } else if (d.calculationType === "PERCENTAGE" || d.calculationType === "PERCENTAGE_OF_BASIC") {
         if (isPf) {
           const pfBase = basicVal + daVal;
-          const pfWage = Math.min(pfBase, 15000);
+          const pfWage = Math.min(pfBase, pfWageLimit);
           totalDeductions += (val / 100) * pfWage;
         } else if (isEsi) {
           const esiBase = basicVal + daVal + hraVal;
-          if (esiBase <= 21000) totalDeductions += (val / 100) * esiBase;
+          if (esiBase <= esiWageLimit && esiBase / 30 >= esiDailyThreshold) {
+            totalDeductions += (val / 100) * esiBase;
+          }
         } else {
           totalDeductions += (val / 100) * basicVal;
         }
       } else if (d.calculationType === "PERCENTAGE_OF_GROSS") {
         if (isEsi) {
           const esiBase = basicVal + daVal + hraVal;
-          if (esiBase <= 21000) totalDeductions += (val / 100) * esiBase;
+          if (esiBase <= esiWageLimit && esiBase / 30 >= esiDailyThreshold) {
+            totalDeductions += (val / 100) * esiBase;
+          }
         } else {
           totalDeductions += (val / 100) * gross;
         }
@@ -946,7 +960,7 @@ const StaffManagementPage = () => {
       totalDeductions: Math.round(totalDeductions),
       netPay: Math.max(0, Math.round(gross - totalDeductions)),
     };
-  }, [employeeEarnings, employeeDeductions, salaryStaff, form]);
+  }, [employeeEarnings, employeeDeductions, salaryStaff, form, pfEnabledWatch, esiEnabledWatch, statutorySettings]);
 
   const handleSaveSalaryStructure = async () => {
     setSavingSalary(true);
@@ -970,7 +984,6 @@ const StaffManagementPage = () => {
         effectiveFrom: effectiveFrom ? effectiveFrom.format("YYYY-MM-DD") : dayjs().format("YYYY-MM-DD"),
         grossSalary: Number(calculatedSalary.grossPay || 0),
         items,
-        components: items,
         remarks: salaryRemarks || "Salary Structure Revision",
       });
       message.success("Salary structure revision committed successfully");
@@ -1062,7 +1075,7 @@ const StaffManagementPage = () => {
         <div>
           <div style={{ fontWeight: 700, color: "#1e293b" }}>{record.designation}</div>
           <Tag color="blue" style={{ marginTop: 4, borderRadius: 4, fontSize: 11 }}>
-            {record.department || "General"}
+            {record.department || "Unassigned"}
           </Tag>
         </div>
       ),
@@ -2533,7 +2546,7 @@ const StaffManagementPage = () => {
                   <span>|</span>
                   <span>Designation: <strong>{selectedStaff.designation}</strong></span>
                   <span>|</span>
-                  <span>Dept: <strong>{selectedStaff.department || "General"}</strong></span>
+                  <span>Dept: <strong>{selectedStaff.department || "Unassigned"}</strong></span>
                 </div>
               </div>
               <Button
