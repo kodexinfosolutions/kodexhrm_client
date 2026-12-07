@@ -124,8 +124,11 @@ const ShiftManagementPage = () => {
     setEditingShift(null);
     shiftForm.resetFields();
     shiftForm.setFieldsValue({
+      totalWorkingHours: 8,
       breakDuration: 60,
-      gracePeriod: 15,
+      gracePeriod: 60,
+      overtimeEligible: true,
+      overtimeHours: 0,
       weeklyOff: "SUNDAY",
       isNightShift: false,
       isActive: true,
@@ -140,8 +143,11 @@ const ShiftManagementPage = () => {
       code: record.code,
       startTime: record.startTime ? dayjs(record.startTime, "HH:mm") : null,
       endTime: record.endTime ? dayjs(record.endTime, "HH:mm") : null,
+      totalWorkingHours: record.totalWorkingHours ?? 8,
       breakDuration: record.breakDuration,
-      gracePeriod: record.gracePeriod,
+      gracePeriod: record.gracePeriod ?? 60,
+      overtimeEligible: record.overtimeEligible ?? true,
+      overtimeHours: record.overtimeHours ?? 0,
       weeklyOff: record.weeklyOff,
       isNightShift: record.isNightShift,
       isActive: record.isActive,
@@ -155,10 +161,13 @@ const ShiftManagementPage = () => {
       const payload = {
         name: values.name,
         code: values.code,
-        startTime: values.startTime ? values.startTime.format("HH:mm") : "08:00",
+        startTime: values.startTime ? values.startTime.format("HH:mm") : "09:00",
         endTime: values.endTime ? values.endTime.format("HH:mm") : "17:00",
+        totalWorkingHours: values.totalWorkingHours ?? 8,
         breakDuration: values.breakDuration,
-        gracePeriod: values.gracePeriod,
+        gracePeriod: values.gracePeriod ?? 60,
+        overtimeEligible: values.overtimeEligible ?? true,
+        overtimeHours: values.overtimeHours ?? 0,
         weeklyOff: values.weeklyOff,
         isNightShift: values.isNightShift ?? false,
         isActive: values.isActive ?? true,
@@ -260,6 +269,12 @@ const ShiftManagementPage = () => {
       ),
     },
     {
+      title: "Working Hrs",
+      dataIndex: "totalWorkingHours",
+      key: "totalWorkingHours",
+      render: (h) => `${h ?? 8} hrs`,
+    },
+    {
       title: "Break Duration",
       dataIndex: "breakDuration",
       key: "breakDuration",
@@ -269,7 +284,17 @@ const ShiftManagementPage = () => {
       title: "Grace Period",
       dataIndex: "gracePeriod",
       key: "gracePeriod",
-      render: (g) => `${g || 0} mins`,
+      render: (g) => `${g ?? 60} mins`,
+    },
+    {
+      title: "OT Eligible",
+      key: "overtimeEligible",
+      render: (_, r) =>
+        r.overtimeEligible !== false ? (
+          <Tag color="green">Yes ({r.overtimeHours ?? 0}h)</Tag>
+        ) : (
+          <Tag>No</Tag>
+        ),
     },
     {
       title: "Weekly Off",
@@ -510,14 +535,32 @@ const ShiftManagementPage = () => {
           </Row>
 
           <Row gutter={16}>
-            <Col span={12}>
+            <Col span={8}>
+              <Form.Item name="totalWorkingHours" label="Total Working Hours">
+                <InputNumber min={1} max={16} step={0.5} style={{ width: "100%" }} />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
               <Form.Item name="breakDuration" label="Break Duration (minutes)">
                 <InputNumber min={0} max={180} style={{ width: "100%" }} />
               </Form.Item>
             </Col>
+            <Col span={8}>
+              <Form.Item name="gracePeriod" label="Grace Period (minutes)">
+                <InputNumber min={0} max={240} style={{ width: "100%" }} />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="gracePeriod" label="Late Grace Period (minutes)">
-                <InputNumber min={0} max={60} style={{ width: "100%" }} />
+              <Form.Item name="overtimeEligible" label="Overtime Eligible" valuePropName="checked">
+                <Switch />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="overtimeHours" label="Configured OT Hours">
+                <InputNumber min={0} max={12} step={0.5} style={{ width: "100%" }} />
               </Form.Item>
             </Col>
           </Row>

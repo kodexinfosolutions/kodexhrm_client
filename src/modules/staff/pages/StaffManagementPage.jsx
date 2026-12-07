@@ -400,7 +400,7 @@ const StaffManagementPage = () => {
           componentId: c.id,
           name: c.name,
           code: c.code,
-          calculationType: c.calculationType || "FIXED",
+          calculationType: "FIXED",
           value: val,
           baseComponentId: null,
           isMonthly: true,
@@ -418,7 +418,12 @@ const StaffManagementPage = () => {
         componentId: c.id,
         name: c.name,
         code: c.code,
-        calculationType: c.calculationType || "FIXED",
+        calculationType:
+          c.code === "PF"
+            ? "PERCENTAGE_OF_BASIC"
+            : c.code === "ESI"
+            ? "PERCENTAGE_OF_GROSS"
+            : "FIXED",
         value:
           c.code === "PF"
             ? (pf ? 12 : 0)
@@ -566,7 +571,9 @@ const StaffManagementPage = () => {
               name: c.component?.name || "Earning",
               code: c.component?.code || "",
               calculationType: c.calculationType,
-              value: Number(c.amount || c.value || 0),
+              value: c.calculationType?.startsWith("PERCENTAGE")
+                ? Number(c.percentage || c.amount || c.value || 0)
+                : Number(c.amount || c.value || 0),
               baseComponentId: c.baseComponentId,
               isMonthly: c.isMonthly ?? true,
             }));
@@ -577,7 +584,9 @@ const StaffManagementPage = () => {
               name: c.component?.name || "Deduction",
               code: c.component?.code || "",
               calculationType: c.calculationType,
-              value: Number(c.amount || c.value || 0),
+              value: c.calculationType?.startsWith("PERCENTAGE")
+                ? Number(c.percentage || c.amount || c.value || 0)
+                : Number(c.amount || c.value || 0),
               baseComponentId: c.baseComponentId,
               isMonthly: c.isMonthly ?? true,
             }));
@@ -839,19 +848,31 @@ const StaffManagementPage = () => {
     let basicVal = 0;
     let daVal = 0;
     let hraVal = 0;
+
+    // Pass 1: FIXED, PER_DAY, PER_HOUR
     employeeEarnings.forEach((e) => {
+      const val = Number(e.value || 0);
+      let amt = 0;
       if (e.calculationType === "FIXED") {
-        const val = Number(e.value || 0);
-        gross += val;
-        if (e.name?.toLowerCase().includes("basic") || e.code === "BASIC") {
-          basicVal = val;
-        } else if (e.name?.toLowerCase().includes("dearness") || e.code === "DA" || e.name === "DA") {
-          daVal = val;
-        } else if (e.name?.toLowerCase().includes("house rent") || e.code === "HRA") {
-          hraVal = val;
-        }
+        amt = val;
+      } else if (e.calculationType === "PER_DAY") {
+        amt = val * 26;
+      } else if (e.calculationType === "PER_HOUR") {
+        amt = val * 8 * 26;
+      } else {
+        return;
+      }
+      gross += amt;
+      if (e.name?.toLowerCase().includes("basic") || e.code === "BASIC") {
+        basicVal = amt;
+      } else if (e.name?.toLowerCase().includes("dearness") || e.code === "DA" || e.name === "DA") {
+        daVal = amt;
+      } else if (e.name?.toLowerCase().includes("house rent") || e.code === "HRA") {
+        hraVal = amt;
       }
     });
+
+    // Pass 2: PERCENTAGE_OF_BASIC
     employeeEarnings.forEach((e) => {
       const val = Number(e.value || 0);
       if (e.calculationType === "PERCENTAGE" || e.calculationType === "PERCENTAGE_OF_BASIC") {
@@ -862,18 +883,21 @@ const StaffManagementPage = () => {
         } else if (e.name?.toLowerCase().includes("house rent") || e.code === "HRA") {
           hraVal = amt;
         }
-      } else if (e.calculationType === "PERCENTAGE_OF_GROSS") {
-        const amt = (val / 100) * gross;
+      }
+    });
+
+    // Pass 3: PERCENTAGE_OF_GROSS against stable base gross
+    const baseBeforeGrossPct = gross;
+    employeeEarnings.forEach((e) => {
+      const val = Number(e.value || 0);
+      if (e.calculationType === "PERCENTAGE_OF_GROSS") {
+        const amt = (val / 100) * baseBeforeGrossPct;
         gross += amt;
         if (e.name?.toLowerCase().includes("dearness") || e.code === "DA" || e.name === "DA") {
           daVal = amt;
         } else if (e.name?.toLowerCase().includes("house rent") || e.code === "HRA") {
           hraVal = amt;
         }
-      } else if (e.calculationType === "PER_DAY") {
-        gross += val * 26;
-      } else if (e.calculationType === "PER_HOUR") {
-        gross += val * 8 * 26;
       }
     });
 
@@ -898,17 +922,15 @@ const StaffManagementPage = () => {
           const pfWage = Math.min(pfBase, 15000);
           totalDeductions += (val / 100) * pfWage;
         } else if (isEsi) {
-          // ESI Base = Basic + DA + HRA
           const esiBase = basicVal + daVal + hraVal;
-          totalDeductions += (val / 100) * esiBase;
+          if (esiBase <= 21000) totalDeductions += (val / 100) * esiBase;
         } else {
           totalDeductions += (val / 100) * basicVal;
         }
       } else if (d.calculationType === "PERCENTAGE_OF_GROSS") {
         if (isEsi) {
-          // ESI Base = Basic + DA + HRA
           const esiBase = basicVal + daVal + hraVal;
-          totalDeductions += (val / 100) * esiBase;
+          if (esiBase <= 21000) totalDeductions += (val / 100) * esiBase;
         } else {
           totalDeductions += (val / 100) * gross;
         }
@@ -922,7 +944,7 @@ const StaffManagementPage = () => {
     return {
       grossPay: Math.round(gross),
       totalDeductions: Math.round(totalDeductions),
-      netPay: Math.round(gross - totalDeductions),
+      netPay: Math.max(0, Math.round(gross - totalDeductions)),
     };
   }, [employeeEarnings, employeeDeductions, salaryStaff, form]);
 
@@ -1760,19 +1782,19 @@ const StaffManagementPage = () => {
                     </div>
                     <div style={{ fontSize: 18, color: "#94a3b8" }}>—</div>
                     <div style={{ textAlign: "center" }}>
-                      <div style={{ fontSize: 9, fontWeight: 800, color: "#991b1b", textTransform: "uppercase" }}>
+                      <div style={{ fontSize: 9, fontWeight: 800, color: "#1e40af", textTransform: "uppercase" }}>
                         TOTAL DEDUCTIONS
                       </div>
-                      <div style={{ fontSize: 18, fontWeight: 900, color: "#b91c1c" }}>
+                      <div style={{ fontSize: 18, fontWeight: 900, color: "#1d4ed8" }}>
                         ₹{calculatedSalary.totalDeductions.toLocaleString("en-IN")}
                       </div>
                     </div>
                     <div style={{ fontSize: 18, color: "#94a3b8" }}>=</div>
                     <div style={{ textAlign: "center" }}>
-                      <div style={{ fontSize: 9, fontWeight: 800, color: "#1e40af", textTransform: "uppercase" }}>
+                      <div style={{ fontSize: 9, fontWeight: 800, color: "#c2410c", textTransform: "uppercase" }}>
                         NET TAKE-HOME
                       </div>
-                      <div style={{ fontSize: 18, fontWeight: 900, color: "#1d4ed8" }}>
+                      <div style={{ fontSize: 18, fontWeight: 900, color: "#ea580c" }}>
                         ₹{calculatedSalary.netPay.toLocaleString("en-IN")}
                       </div>
                     </div>
@@ -1894,7 +1916,7 @@ const StaffManagementPage = () => {
                       {
                         key: "deductions",
                         label: (
-                          <span style={{ fontWeight: 700, fontSize: 12, color: "#b91c1c" }}>
+                          <span style={{ fontWeight: 700, fontSize: 12, color: "#1d4ed8" }}>
                             Deductions Components ({employeeDeductions.length})
                           </span>
                         ),
@@ -2216,19 +2238,19 @@ const StaffManagementPage = () => {
                     </div>
                     <div style={{ fontSize: 24, color: "#94a3b8" }}>—</div>
                     <div style={{ textAlign: "center" }}>
-                      <div style={{ fontSize: 11, fontWeight: 800, color: "#991b1b", textTransform: "uppercase" }}>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: "#1e40af", textTransform: "uppercase" }}>
                         TOTAL DEDUCTIONS
                       </div>
-                      <div style={{ fontSize: 24, fontWeight: 900, color: "#b91c1c" }}>
+                      <div style={{ fontSize: 24, fontWeight: 900, color: "#1d4ed8" }}>
                         ₹{calculatedSalary.totalDeductions.toLocaleString("en-IN")}
                       </div>
                     </div>
                     <div style={{ fontSize: 24, color: "#94a3b8" }}>=</div>
                     <div style={{ textAlign: "center" }}>
-                      <div style={{ fontSize: 11, fontWeight: 800, color: "#1e40af", textTransform: "uppercase" }}>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: "#c2410c", textTransform: "uppercase" }}>
                         NET TAKE-HOME PAY
                       </div>
-                      <div style={{ fontSize: 24, fontWeight: 900, color: "#1d4ed8" }}>
+                      <div style={{ fontSize: 24, fontWeight: 900, color: "#ea580c" }}>
                         ₹{calculatedSalary.netPay.toLocaleString("en-IN")}
                       </div>
                     </div>

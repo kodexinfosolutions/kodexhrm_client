@@ -107,27 +107,30 @@ const AdminSettings = () => {
     if (!value) return "";
     let src = String(value).trim();
     if (!src) return "";
+    const apiBase = (import.meta.env.VITE_API_URL || "/erp/api").replace(/\/+$/, "");
     if (
       src.startsWith("data:image") ||
       src.startsWith("http://") ||
       src.startsWith("https://") ||
-      src.startsWith("blob:") ||
-      src.startsWith("/erp/api/")
+      src.startsWith("blob:")
     ) {
       return src;
     }
+    if (src.startsWith("/erp/api/")) {
+      return `${apiBase}${src.replace(/^\/erp\/api/, "")}`;
+    }
     src = src.replace(/\\/g, "/");
     if (src.includes("Student_Documents/")) {
-      return `/erp/api/student_documents/${src.split("Student_Documents/")[1]}`;
+      return `${apiBase}/student_documents/${src.split("Student_Documents/")[1]}`;
     }
     if (src.includes("Staff_Documents/")) {
-      return `/erp/api/staff_documents/${src.split("Staff_Documents/")[1]}`;
+      return `${apiBase}/staff_documents/${src.split("Staff_Documents/")[1]}`;
     }
     if (src.includes("uploads/")) {
-      return `/erp/api/uploads/${src.split("uploads/")[1]}`;
+      return `${apiBase}/uploads/${src.split("uploads/")[1]}`;
     }
     const normalized = src.replace(/^\/+/, "");
-    return `/erp/api/${normalized}`;
+    return `${apiBase}/${normalized}`;
   };
 
   const toBase64 = (file) => new Promise((resolve, reject) => {
@@ -389,7 +392,8 @@ const AdminSettings = () => {
 
       // Attempt 2: redirect through authenticated connect endpoint with JWT query token
       const token = localStorage.getItem('token');
-      const connectEndpoint = `/erp/api/integrations/google-drive/connect${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+      const apiBase = (import.meta.env.VITE_API_URL || '/erp/api').replace(/\/+$/, '');
+      const connectEndpoint = `${apiBase}/integrations/google-drive/connect${token ? `?token=${encodeURIComponent(token)}` : ''}`;
       window.location.href = connectEndpoint;
     } catch (err) {
       message.error(err?.response?.data?.message || 'Failed to initiate Google Drive connection');

@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, Suspense, lazy } from "react";
 import Sidebar from "../components/Sidebar";
-import { Avatar, Dropdown, Modal } from "antd";
+import { Avatar, Dropdown, Modal, Spin } from "antd";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   UserOutlined,
@@ -8,22 +8,27 @@ import {
   SettingOutlined,
 } from "@ant-design/icons";
 
-import StaffManagementPage from "../modules/staff/pages/StaffManagementPage";
-import AdminSettings from "./AdminSettings";
+const StaffManagementPage = lazy(() => import("../modules/staff/pages/StaffManagementPage"));
+const AdminSettings = lazy(() => import("./AdminSettings"));
 
-import HRDashboardPage from "../modules/hr/pages/HRDashboardPage";
-import AttendancePage from "../modules/hr/pages/AttendancePage";
-import LeaveManagementPage from "../modules/hr/pages/LeaveManagementPage";
-import PermissionPage from "../modules/hr/pages/PermissionPage";
-import PFESIPage from "../modules/hr/pages/PFESIPage";
-import ESSLSyncPage from "../modules/hr/pages/ESSLSyncPage";
-import PayrollPage from "../modules/hr/pages/PayrollPage";
-import PayslipPage from "../modules/hr/pages/PayslipPage";
-import BonusManagementPage from "../modules/hr/pages/BonusManagementPage";
-import ShiftManagementPage from "../modules/hr/pages/ShiftManagementPage";
-import AdvanceRequestPage from "../modules/hr/pages/AdvanceRequestPage";
-import SalaryAbstractPage from "../modules/hr/pages/SalaryAbstractPage";
-import IncrementManagementPage from "../modules/hr/pages/IncrementManagementPage";
+const HRDashboardPage = lazy(() => import("../modules/hr/pages/HRDashboardPage"));
+const AttendancePage = lazy(() => import("../modules/hr/pages/AttendancePage"));
+const LeaveManagementPage = lazy(() => import("../modules/hr/pages/LeaveManagementPage"));
+const PermissionPage = lazy(() => import("../modules/hr/pages/PermissionPage"));
+const PFESIPage = lazy(() => import("../modules/hr/pages/PFESIPage"));
+const ESSLSyncPage = lazy(() => import("../modules/hr/pages/ESSLSyncPage"));
+const PayrollPage = lazy(() => import("../modules/hr/pages/PayrollPage"));
+const PayslipPage = lazy(() => import("../modules/hr/pages/PayslipPage"));
+const BonusManagementPage = lazy(() => import("../modules/hr/pages/BonusManagementPage"));
+const ShiftManagementPage = lazy(() => import("../modules/hr/pages/ShiftManagementPage"));
+const AdvanceRequestPage = lazy(() => import("../modules/hr/pages/AdvanceRequestPage"));
+const SalaryAbstractPage = lazy(() => import("../modules/hr/pages/SalaryAbstractPage"));
+const IncrementManagementPage = lazy(() => import("../modules/hr/pages/IncrementManagementPage"));
+const OvertimeManagementPage = lazy(() => import("../modules/hr/pages/OvertimeManagementPage"));
+const HolidayFestivalPage = lazy(() => import("../modules/hr/pages/HolidayFestivalPage"));
+const SalaryCalculationPage = lazy(() => import("../modules/hr/pages/SalaryCalculationPage"));
+const HrRulesSettingsPage = lazy(() => import("../modules/hr/pages/HrRulesSettingsPage"));
+const AttendanceRulesReportPage = lazy(() => import("../modules/hr/pages/AttendanceRulesReportPage"));
 
 import { getAdminSettings } from "../modules/settings/settings.service";
 import { hasPermission, PERMISSIONS, getCurrentUser } from "../utils/permissions";
@@ -162,8 +167,10 @@ const Dashboard = () => {
       permission: true,
       children: [
         { key: "hr-attendance", label: "Attendance Marking", icon: "fact_check", permission: canHRAttendance },
+        { key: "hr-attendance-register", label: "Attendance & Grace Register", icon: "table_chart", permission: canHRAttendance },
         { key: "hr-leaves", label: "Leave Management", icon: "event_busy", permission: canHRLeave },
         { key: "hr-permission", label: "Permission Slips", icon: "timer", permission: canHRPermission },
+        { key: "hr-holidays", label: "Holidays & Festivals", icon: "celebration", permission: canHRAttendance },
         { key: "hr-essl", label: "Biometric / ESSL", icon: "fingerprint", permission: canHRESSL },
       ],
     },
@@ -174,6 +181,8 @@ const Dashboard = () => {
       permission: true,
       children: [
         { key: "hr-payroll", label: "Monthly Payroll", icon: "point_of_sale", permission: canHRPayroll },
+        { key: "hr-salary-calc", label: "Salary Calculation Rules", icon: "calculate", permission: canHRPayroll },
+        { key: "hr-overtime", label: "Overtime Management", icon: "more_time", permission: canHRPayroll },
         { key: "hr-payslip", label: "Payslip & Form 25B", icon: "receipt_long", permission: canHRPayroll },
         { key: "bonus-management", label: "Bonus Management", icon: "redeem", permission: canHRPayroll },
         { key: "hr-salary-abstract", label: "Salary Abstract", icon: "summarize", permission: canHRPayroll },
@@ -188,6 +197,7 @@ const Dashboard = () => {
       children: [
         { key: "hr-pf-esi", label: "PF & ESI Management", icon: "verified_user", permission: canHRStatutory },
         { key: "hr-advance", label: "Advance Requests", icon: "request_quote", permission: canHRPayroll || canHRAdvanceSelf },
+        { key: "hr-rules-settings", label: "HR Rules & Policies", icon: "tune", permission: canReadSettings },
       ],
     },
   ];
@@ -285,12 +295,20 @@ const Dashboard = () => {
         return <ShiftManagementPage />;
       case "hr-attendance":
         return <AttendancePage selfOnly={isTeacherOrStaffSelf} />;
+      case "hr-attendance-register":
+        return <AttendanceRulesReportPage />;
       case "hr-leaves":
         return <LeaveManagementPage selfOnly={isTeacherOrStaffSelf} />;
       case "hr-permission":
         return <PermissionPage selfOnly={isTeacherOrStaffSelf} />;
+      case "hr-holidays":
+        return <HolidayFestivalPage />;
       case "hr-payroll":
         return <PayrollPage selfOnly={isTeacherOrStaffSelf} />;
+      case "hr-salary-calc":
+        return <SalaryCalculationPage />;
+      case "hr-overtime":
+        return <OvertimeManagementPage />;
       case "hr-payslip":
         return <PayslipPage />;
       case "bonus-management":
@@ -299,6 +317,8 @@ const Dashboard = () => {
         return <PFESIPage />;
       case "hr-advance":
         return <AdvanceRequestPage selfOnly={isTeacherOrStaffSelf} />;
+      case "hr-rules-settings":
+        return <HrRulesSettingsPage />;
       case "hr-increment":
         return <IncrementManagementPage />;
       case "hr-salary-abstract":
@@ -369,7 +389,17 @@ const Dashboard = () => {
 
         {/* Main Content Area */}
         <main className="flex-1 p-6 md:p-8 mt-16 max-w-7xl mx-auto w-full flex flex-col justify-between">
-          <div>{renderContent()}</div>
+          <div>
+            <Suspense
+              fallback={
+                <div className="flex items-center justify-center py-24">
+                  <Spin size="large" />
+                </div>
+              }
+            >
+              {renderContent()}
+            </Suspense>
+          </div>
           <footer className="mt-12 pt-6 pb-2 border-t border-slate-200/80 text-center text-xs text-slate-500">
             <p className="font-semibold text-slate-600">Kodex HRM — Developed by Kodex Infosolutions</p>
             <p className="text-[11px] text-slate-400 mt-1">© 2026 Kodex Infosolutions. All Rights Reserved.</p>

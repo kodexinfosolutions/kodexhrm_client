@@ -25,7 +25,7 @@ const readUserFromStorage = () => {
 export const PermissionsProvider = ({ children }) => {
   const [profile, setProfile] = useState(() => readUserFromStorage());
   const [permissions, setPermissions] = useState(() => readUserFromStorage()?.permissions || []);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !readUserFromStorage() && !!localStorage.getItem('token'));
 
   const fetchProfile = useCallback(async () => {
     const token = localStorage.getItem('token');
@@ -36,7 +36,9 @@ export const PermissionsProvider = ({ children }) => {
       return;
     }
 
-    setLoading(true);
+    if (!readUserFromStorage()) {
+      setLoading(true);
+    }
     try {
       const data = await getProfile();
       setProfile(data);

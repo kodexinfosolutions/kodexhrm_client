@@ -27,4 +27,17 @@ export default defineConfig({
   },
 
   plugins: [react(), tailwindcss()],
+
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+          'vendor-antd': ['antd', '@ant-design/icons'],
+          'vendor-query': ['@tanstack/react-query'],
+          'vendor-export': ['jspdf', 'jspdf-autotable', 'html2canvas', 'xlsx'],
+        },
+      },
+    },
+  },
 })

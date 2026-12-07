@@ -54,6 +54,7 @@ const { Option } = Select;
 const { Text } = Typography;
 
 const PAY_STATUS_COLORS = {
+  live: "cyan",
   draft: "default",
   generated: "gold",
   approved: "green",
@@ -153,6 +154,11 @@ const PayrollPage = ({ selfOnly: selfOnlyProp } = {}) => {
         designation: p.staff?.designation || p.designation,
         category: p.staff?.category || p.category,
         paymentMode: p.staff?.paymentMode || p.paymentMode,
+        fixedAdvanceDeduction: p.fixedAdvanceDeduction ?? p.loanEMIDeduction ?? 0,
+        salaryAdvanceDeduction: p.salaryAdvanceDeduction ?? p.advanceDeduction ?? 0,
+        otherAdvanceDeduction: p.otherAdvanceDeduction ?? p.otherDeductions ?? 0,
+        bonusIncentive: p.bonusIncentive ?? ((p.approvedBonus || 0) + (p.attendanceBonus || 0)),
+        extraAllowance: p.extraAllowance ?? ((p.overtimeAmount || 0) + (p.busFareAllowance || 0)),
       }));
       setPayrollData(isSelfOnly && currentUser?.staffId ? mapped.filter(p => p.staffId === currentUser.staffId) : mapped);
     } catch {
@@ -266,6 +272,29 @@ const PayrollPage = ({ selfOnly: selfOnlyProp } = {}) => {
     }
   };
 
+  const approvablePayrollIds = useMemo(
+    () =>
+      displayedPayrollData
+        .filter((p) => !p.isLivePreview && p.status === "generated")
+        .map((p) => p.id),
+    [displayedPayrollData],
+  );
+
+  const handleApproveAllPayroll = async () => {
+    if (!approvablePayrollIds.length) {
+      message.info("No generated payroll records pending approval");
+      return;
+    }
+    try {
+      await bulkApprovePayroll({ ids: approvablePayrollIds });
+      message.success(`${approvablePayrollIds.length} payroll record(s) approved`);
+      setSelectedRows([]);
+      fetchPayroll();
+    } catch (err) {
+      message.error(err?.response?.data?.message || "Failed to approve payroll");
+    }
+  };
+
   const handleCancelLOP = async (record) => {
     try {
       await cancelPayrollLOP(record.id);
@@ -295,6 +324,11 @@ const PayrollPage = ({ selfOnly: selfOnlyProp } = {}) => {
   };
 
   const openPayslip = async (record) => {
+    if (record.isLivePreview) {
+      setSelectedPayslip(record);
+      setPayslipModal(true);
+      return;
+    }
     try {
       const data = await getPayslip(record.id);
       setSelectedPayslip(data || record);
@@ -302,6 +336,19 @@ const PayrollPage = ({ selfOnly: selfOnlyProp } = {}) => {
     } catch {
       setSelectedPayslip(record);
       setPayslipModal(true);
+    }
+  };
+
+  const handleGenerateSingle = async (record) => {
+    try {
+      await generatePayroll({
+        month: selectedMonth.format("YYYY-MM"),
+        staffIds: [record.staffId],
+      });
+      message.success(`Payroll generated for ${record.staffName}`);
+      fetchPayroll();
+    } catch (err) {
+      message.error(err?.response?.data?.message || "Failed to generate payroll");
     }
   };
 
@@ -937,18 +984,28 @@ const PayrollPage = ({ selfOnly: selfOnlyProp } = {}) => {
       key: "actions",
       render: (_, record) => (
         <Space>
-          <Button icon={<EyeOutlined />} size="small" onClick={() => openPayslip(record)} />
-          {canManagePayroll && !record.lopCancelled && (record.lopDays > 0 || record.permissionLopDays > 0) && (
+          <Button icon={<EyeOutlined />} size="small" onClick={() => openPayslip(record)} title="View Payslip" />
+          {canManagePayroll && record.isLivePreview && (
+            <Button
+              icon={<CalculatorOutlined />}
+              size="small"
+              type="primary"
+              ghost
+              onClick={() => handleGenerateSingle(record)}
+              title="Generate & Save Payroll"
+            />
+          )}
+          {canManagePayroll && !record.isLivePreview && !record.lopCancelled && (record.lopDays > 0 || record.permissionLopDays > 0) && (
             <Popconfirm title="Cancel LOP and pay full salary?" onConfirm={() => handleCancelLOP(record)}>
               <Button icon={<CloseCircleOutlined />} size="small" danger title="Cancel LOP" />
             </Popconfirm>
           )}
-          {canManagePayroll && (
+          {canManagePayroll && !record.isLivePreview && (
             <Button icon={<GiftOutlined />} size="small" onClick={() => openBonusModal(record)} title="Add Bonus/Incentive" />
           )}
           {canApprovePayroll && record.status === "generated" && (
             <Popconfirm title="Approve this payroll?" onConfirm={() => handleApprove(record.id)}>
-              <Button icon={<CheckOutlined />} size="small" type="primary" />
+              <Button icon={<CheckOutlined />} size="small" type="primary" title="Approve" />
             </Popconfirm>
           )}
         </Space>
@@ -1017,18 +1074,36 @@ const PayrollPage = ({ selfOnly: selfOnlyProp } = {}) => {
             {isSelfOnly ? "View your monthly payslip and salary breakup." : "Generate monthly payroll with PF, ESI, permission LOP, and attendance-based deductions."}
           </p>
         </div>
-        {canManagePayroll && (
+        {(canManagePayroll || canApprovePayroll) && (
           <Space>
-            <Button
-              type="primary"
-              icon={<CalculatorOutlined />}
-              onClick={() => {
-                generateForm.setFieldsValue({ month: selectedMonth });
-                setGenerateModal(true);
-              }}
-            >
-              Generate Payroll
-            </Button>
+            {canManagePayroll && (
+              <Button
+                type="primary"
+                icon={<CalculatorOutlined />}
+                onClick={() => {
+                  generateForm.setFieldsValue({ month: selectedMonth });
+                  setGenerateModal(true);
+                }}
+              >
+                Generate Payroll
+              </Button>
+            )}
+            {canApprovePayroll && approvablePayrollIds.length > 0 && (
+              <Popconfirm
+                title={`Approve all ${approvablePayrollIds.length} generated payroll record(s) for ${selectedMonth.format("MMM YYYY")}?`}
+                onConfirm={handleApproveAllPayroll}
+                okText="Approve All"
+                cancelText="Cancel"
+              >
+                <Button
+                  type="primary"
+                  style={{ backgroundColor: "#059669", borderColor: "#059669" }}
+                  icon={<CheckOutlined />}
+                >
+                  Approve Payroll ({approvablePayrollIds.length})
+                </Button>
+              </Popconfirm>
+            )}
             {selectedRows.length > 0 && canApprovePayroll && (
               <Button icon={<CheckOutlined />} onClick={handleBulkApprove}>
                 Approve Selected ({selectedRows.length})
@@ -1108,6 +1183,12 @@ const PayrollPage = ({ selfOnly: selfOnlyProp } = {}) => {
           disabled={!displayedPayrollData.length}
         >
           Export CSV
+        </Button>
+        <Button
+          onClick={() => (activeTab === "payroll" ? fetchPayroll() : fetchLOPReport())}
+          loading={loading}
+        >
+          Refresh Live Data
         </Button>
       </div>
 

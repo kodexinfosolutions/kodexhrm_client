@@ -387,28 +387,28 @@ const PayslipPage = () => {
             style={{
               padding: 24,
               background: "#ffffff",
-              color: "#1e293b",
+              color: "#000000",
               fontFamily: "'Segoe UI', Arial, sans-serif",
               fontSize: 12,
               lineHeight: 1.4,
-              border: "1px solid #cbd5e1",
-              borderRadius: 8,
+              border: "1px solid #000000",
+              borderRadius: 4,
             }}
           >
             {/* Header */}
-            <div style={{ textAlign: "center", borderBottom: "2px solid #0f172a", paddingBottom: 10, marginBottom: 12 }}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: "#0f172a", textTransform: "uppercase" }}>
+            <div style={{ textAlign: "center", borderBottom: "2px solid #000000", paddingBottom: 10, marginBottom: 12 }}>
+              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: "#000000", textTransform: "uppercase" }}>
                 {adminSettings?.schoolName || "TEXTILE MANUFACTURING MILLS PRIVATE LIMITED"}
               </h2>
-              <div style={{ fontSize: 11, color: "#475569" }}>
+              <div style={{ fontSize: 11, color: "#222222" }}>
                 {adminSettings?.address || "SF No. 124/2, Mill Road, Avinashi, Tirupur, Tamil Nadu - 641602"}
               </div>
-              <div style={{ fontSize: 13, fontWeight: 800, marginTop: 6, color: "#0284c7" }}>
+              <div style={{ fontSize: 13, fontWeight: 800, marginTop: 6, color: "#000000" }}>
                 {isForm25B
                   ? "FORM 25B-CUM-PAYSLIP / ஊதிய இரசீது மற்றும் படிவம் 25B"
                   : "EMPLOYEE PAYSLIP / ஊழியர் ஊதிய இரசீது"}
               </div>
-              <div style={{ fontSize: 11, color: "#64748b" }}>
+              <div style={{ fontSize: 11, color: "#333333" }}>
                 {isForm25B && "[Rule 103-B of Tamil Nadu Factories Rules, 1950] • "}
                 For the Month of: <strong>{currentPayslip.month}</strong>
               </div>
@@ -529,10 +529,10 @@ const PayslipPage = () => {
                         <td style={{ padding: 6, borderRight: "1px solid #cbd5e1" }}>
                           {snapshot.attendanceDetails?.holidays || 0}
                         </td>
-                        <td style={{ padding: 6, borderRight: "1px solid #cbd5e1", color: "#16a34a", fontWeight: 800 }}>
+                        <td style={{ padding: 6, borderRight: "1px solid #000000", color: "#000000", fontWeight: 800 }}>
                           {snapshot.attendanceDetails?.paidDays || 0}
                         </td>
-                        <td style={{ padding: 6, borderRight: "1px solid #cbd5e1", color: "#dc2626", fontWeight: 700 }}>
+                        <td style={{ padding: 6, borderRight: "1px solid #000000", color: "#000000", fontWeight: 700 }}>
                           {snapshot.attendanceDetails?.lossOfPay || 0}
                         </td>
                         <td style={{ padding: 6, fontWeight: 700 }}>
@@ -589,17 +589,17 @@ const PayslipPage = () => {
                         );
                       })}
                       {/* Totals Row */}
-                      <tr style={{ background: "#f8fafc", borderTop: "2px solid #94a3b8", fontWeight: 800 }}>
-                        <td style={{ padding: "6px 8px", borderRight: "1px solid #e2e8f0" }}>
+                      <tr style={{ background: "#f3f4f6", borderTop: "2px solid #000000", fontWeight: 800 }}>
+                        <td style={{ padding: "6px 8px", borderRight: "1px solid #000000" }}>
                           மொத்த வருமானம் / GROSS PAY
                         </td>
-                        <td style={{ padding: "6px 8px", textAlign: "right", borderRight: "1px solid #94a3b8", color: "#0284c7" }}>
+                        <td style={{ padding: "6px 8px", textAlign: "right", borderRight: "1px solid #000000", color: "#000000" }}>
                           ₹{form25BGross.toLocaleString("en-IN")}
                         </td>
-                        <td style={{ padding: "6px 8px", borderRight: "1px solid #e2e8f0" }}>
+                        <td style={{ padding: "6px 8px", borderRight: "1px solid #000000" }}>
                           மொத்த பிடித்தம் / TOTAL DEDUCTION
                         </td>
-                        <td style={{ padding: "6px 8px", textAlign: "right", color: "#dc2626" }}>
+                        <td style={{ padding: "6px 8px", textAlign: "right", color: "#000000" }}>
                           ₹{form25BTotalDeductions.toLocaleString("en-IN")}
                         </td>
                       </tr>
@@ -610,9 +610,9 @@ const PayslipPage = () => {
                 {/* Net Pay Callout */}
                 <div
                   style={{
-                    background: "#ecfdf5",
-                    border: "2px solid #10b981",
-                    borderRadius: 6,
+                    background: "#ffffff",
+                    border: "2px solid #000000",
+                    borderRadius: 4,
                     padding: "8px 16px",
                     display: "flex",
                     justifyContent: "space-between",
@@ -621,14 +621,14 @@ const PayslipPage = () => {
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: 13, fontWeight: 800, color: "#065f46" }}>
+                    <div style={{ fontSize: 13, fontWeight: 800, color: "#000000" }}>
                       நிகர ஊதியம் / NET PAY (ROUNDED OFF):
                     </div>
-                    <div style={{ fontSize: 11, color: "#047857" }}>
+                    <div style={{ fontSize: 11, color: "#333333" }}>
                       Payment Date: {snapshot.paymentAndDeductions?.dateOfPayment} • Mode: {snapshot.paymentAndDeductions?.payMode}
                     </div>
                   </div>
-                  <div style={{ fontSize: 22, fontWeight: 900, color: "#059669" }}>
+                  <div style={{ fontSize: 22, fontWeight: 900, color: "#000000" }}>
                     ₹{form25BNetPay.toLocaleString("en-IN")}
                   </div>
                 </div>
@@ -674,24 +674,24 @@ const PayslipPage = () => {
                       <div style={{ fontWeight: 700 }}>{snapshot.attendance?.attendanceCalculationDays}</div>
                     </Col>
                     <Col span={4}>
-                      <div style={{ fontSize: 10, color: "#64748b" }}>PRESENT</div>
-                      <div style={{ fontWeight: 700, color: "#16a34a" }}>{snapshot.attendance?.presentDays}</div>
+                      <div style={{ fontSize: 10, color: "#333333" }}>PRESENT</div>
+                      <div style={{ fontWeight: 700, color: "#000000" }}>{snapshot.attendance?.presentDays}</div>
                     </Col>
                     <Col span={4}>
-                      <div style={{ fontSize: 10, color: "#64748b" }}>LEAVE WAGES</div>
-                      <div style={{ fontWeight: 700 }}>{snapshot.attendance?.leaveWithWages}</div>
+                      <div style={{ fontSize: 10, color: "#333333" }}>LEAVE WAGES</div>
+                      <div style={{ fontWeight: 700, color: "#000000" }}>{snapshot.attendance?.leaveWithWages}</div>
                     </Col>
                     <Col span={4}>
-                      <div style={{ fontSize: 10, color: "#64748b" }}>HOLIDAYS</div>
-                      <div style={{ fontWeight: 700 }}>{snapshot.attendance?.holidays}</div>
+                      <div style={{ fontSize: 10, color: "#333333" }}>HOLIDAYS</div>
+                      <div style={{ fontWeight: 700, color: "#000000" }}>{snapshot.attendance?.holidays}</div>
                     </Col>
                     <Col span={4}>
-                      <div style={{ fontSize: 10, color: "#64748b" }}>TOTAL PAID</div>
-                      <div style={{ fontWeight: 700, color: "#0284c7" }}>{snapshot.attendance?.totalDays}</div>
+                      <div style={{ fontSize: 10, color: "#333333" }}>TOTAL PAID</div>
+                      <div style={{ fontWeight: 700, color: "#000000" }}>{snapshot.attendance?.totalDays}</div>
                     </Col>
                     <Col span={4}>
-                      <div style={{ fontSize: 10, color: "#64748b" }}>LOP DAYS</div>
-                      <div style={{ fontWeight: 700, color: "#dc2626" }}>{snapshot.attendance?.lossOfPay}</div>
+                      <div style={{ fontSize: 10, color: "#333333" }}>LOP DAYS</div>
+                      <div style={{ fontWeight: 700, color: "#000000" }}>{snapshot.attendance?.lossOfPay}</div>
                     </Col>
                   </Row>
                 </div>
@@ -729,13 +729,13 @@ const PayslipPage = () => {
                           </tr>
                         );
                       })}
-                      <tr style={{ background: "#f8fafc", borderTop: "2px solid #94a3b8", fontWeight: 800 }}>
-                        <td style={{ padding: "6px 8px", borderRight: "1px solid #e2e8f0" }}>GROSS PAY</td>
-                        <td style={{ padding: "6px 8px", textAlign: "right", borderRight: "1px solid #94a3b8", color: "#0284c7" }}>
+                      <tr style={{ background: "#f3f4f6", borderTop: "2px solid #000000", fontWeight: 800 }}>
+                        <td style={{ padding: "6px 8px", borderRight: "1px solid #000000" }}>GROSS PAY</td>
+                        <td style={{ padding: "6px 8px", textAlign: "right", borderRight: "1px solid #000000", color: "#000000" }}>
                           ₹{regularGross.toLocaleString("en-IN")}
                         </td>
-                        <td style={{ padding: "6px 8px", borderRight: "1px solid #e2e8f0" }}>TOTAL DEDUCTION</td>
-                        <td style={{ padding: "6px 8px", textAlign: "right", color: "#dc2626" }}>
+                        <td style={{ padding: "6px 8px", borderRight: "1px solid #000000" }}>TOTAL DEDUCTION</td>
+                        <td style={{ padding: "6px 8px", textAlign: "right", color: "#000000" }}>
                           ₹{regularTotalDeductions.toLocaleString("en-IN")}
                         </td>
                       </tr>
@@ -746,9 +746,9 @@ const PayslipPage = () => {
                 {/* Final Details */}
                 <div
                   style={{
-                    background: "#ecfdf5",
-                    border: "2px solid #10b981",
-                    borderRadius: 6,
+                    background: "#ffffff",
+                    border: "2px solid #000000",
+                    borderRadius: 4,
                     padding: "10px 16px",
                     display: "flex",
                     justifyContent: "space-between",
@@ -757,14 +757,14 @@ const PayslipPage = () => {
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: 13, fontWeight: 800, color: "#065f46" }}>NET PAYABLE AMOUNT:</div>
+                    <div style={{ fontSize: 13, fontWeight: 800, color: "#000000" }}>NET PAYABLE AMOUNT:</div>
                     {snapshot.finalDetails?.busFareTravel > 0 && (
-                      <div style={{ fontSize: 11, color: "#047857" }}>
+                      <div style={{ fontSize: 11, color: "#333333" }}>
                         Bus Fare / Travel Reimbursement: ₹{Number(snapshot.finalDetails.busFareTravel).toLocaleString("en-IN")}
                       </div>
                     )}
                   </div>
-                  <div style={{ fontSize: 22, fontWeight: 900, color: "#059669" }}>
+                  <div style={{ fontSize: 22, fontWeight: 900, color: "#000000" }}>
                     ₹{regularNetPay.toLocaleString("en-IN")}
                   </div>
                 </div>

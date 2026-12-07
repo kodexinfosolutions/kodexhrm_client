@@ -8,12 +8,11 @@ import { exportToCSV } from '../../../utils/exportCsv';
 const IncrementManagementPage = () => {
   const [increments, setIncrements] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
-  const [approveModalVisible, setApproveModalVisible] = useState(false);
   const [rejectModalVisible, setRejectModalVisible] = useState(false);
   const [selectedIncrement, setSelectedIncrement] = useState(null);
   const [form] = Form.useForm();
-  const [approveForm] = Form.useForm();
   const [rejectForm] = Form.useForm();
   const [staffList, setStaffList] = useState([]);
   const [activeTab, setActiveTab] = useState('all');
@@ -50,8 +49,9 @@ const IncrementManagementPage = () => {
   };
 
   const handleCreateIncrement = async (values) => {
+    setActionLoading(true);
     try {
-      await axios.post('/hr/increment', {
+      const res = await axios.post('/hr/increment', {
         staffId: values.staffId,
         fromSalary: values.fromSalary,
         toSalary: values.toSalary,
@@ -59,47 +59,78 @@ const IncrementManagementPage = () => {
         effectiveDate: values.effectiveDate.format('YYYY-MM-DD'),
         reason: values.reason,
       });
-      message.success('Increment request created successfully');
+      if (res.data) {
+        setIncrements((prev) => [res.data, ...prev]);
+        setStaffList((prev) =>
+          prev.map((s) => (s.id === values.staffId ? { ...s, salary: values.toSalary } : s)),
+        );
+      }
+      message.success('Salary increment approved successfully');
       setModalVisible(false);
       form.resetFields();
-      fetchIncrements();
     } catch (error) {
       message.error(error.response?.data?.message || 'Failed to create increment');
+    } finally {
+      setActionLoading(false);
     }
   };
 
-  const handleApprove = async (values) => {
+  const handleApprove = async (record) => {
+    setActionLoading(true);
     try {
-      await axios.put(`/hr/increment/${selectedIncrement.id}/approve`, {
-        approvedBy: values.approvedBy,
-        notes: values.notes,
+      const res = await axios.put(`/hr/increment/${record.id}/approve`, {
+        notes: record.reason || '',
       });
+      setIncrements((prev) =>
+        prev.map((item) =>
+          item.id === record.id
+            ? { ...item, ...(res.data || {}), status: 'APPROVED' }
+            : item,
+        ),
+      );
+      setStaffList((prev) =>
+        prev.map((s) =>
+          s.id === record.staffId
+            ? { ...s, salary: record.toSalary }
+            : s,
+        ),
+      );
       message.success('Increment approved successfully');
-      setApproveModalVisible(false);
-      approveForm.resetFields();
-      fetchIncrements();
     } catch (error) {
       message.error(error.response?.data?.message || 'Failed to approve increment');
+    } finally {
+      setActionLoading(false);
     }
   };
 
   const handleReject = async (values) => {
+    setActionLoading(true);
     try {
-      await axios.put(`/hr/increment/${selectedIncrement.id}/reject`, {
-        rejectedBy: values.rejectedBy,
+      const res = await axios.put(`/hr/increment/${selectedIncrement.id}/reject`, {
         rejectionReason: values.rejectionReason,
       });
+      setIncrements((prev) =>
+        prev.map((item) =>
+          item.id === selectedIncrement.id
+            ? { ...item, ...(res.data || {}), status: 'REJECTED' }
+            : item,
+        ),
+      );
       message.success('Increment rejected successfully');
       setRejectModalVisible(false);
       rejectForm.resetFields();
-      fetchIncrements();
     } catch (error) {
       message.error(error.response?.data?.message || 'Failed to reject increment');
+    } finally {
+      setActionLoading(false);
     }
   };
 
   const getFilteredIncrements = () => {
     if (activeTab === 'all') return increments;
+    if (activeTab === 'approved') {
+      return increments.filter((inc) => inc.status === 'APPROVED' || inc.status === 'APPLIED');
+    }
     return increments.filter((inc) => inc.status === activeTab.toUpperCase());
   };
 
@@ -110,21 +141,21 @@ const IncrementManagementPage = () => {
       return;
     }
 
-    exportToCSV(
-      filtered,
-      [
-        { key: (row) => row.staff?.employeeId || '', label: 'Employee ID' },
-        { key: (row) => row.staff?.name || '', label: 'Staff Name' },
-        { key: (row) => row.staff?.department || '', label: 'Department' },
-        { key: (row) => row.fromSalary ?? 0, label: 'From Salary' },
-        { key: (row) => row.toSalary ?? 0, label: 'To Salary' },
-        { key: (row) => row.incrementAmount ?? 0, label: 'Increment Amount' },
-        { key: (row) => (row.incrementDate ? dayjs(row.incrementDate).format('YYYY-MM-DD') : ''), label: 'Increment Date' },
-        { key: (row) => (row.effectiveDate ? dayjs(row.effectiveDate).format('YYYY-MM-DD') : ''), label: 'Effective Date' },
-        { key: (row) => row.status || '', label: 'Status' },
-      ],
-      `increment_${activeTab}`,
-    );
+    const exportRows = filtered.map((row) => ({
+      'Employee ID': row.staff?.employeeId || '',
+      'Staff Name': row.staff?.name || '',
+      'Department': row.staff?.department || '',
+      'From Salary': row.fromSalary ?? 0,
+      'To Salary': row.toSalary ?? 0,
+      'Increment Amount': row.incrementAmount ?? 0,
+      'Increment Date': row.incrementDate ? dayjs(row.incrementDate).format('YYYY-MM-DD') : '',
+      'Effective Date': row.effectiveDate ? dayjs(row.effectiveDate).format('YYYY-MM-DD') : '',
+      'Reason': row.reason || '',
+      'Status': row.status === 'APPLIED' ? 'APPROVED' : (row.status || ''),
+    }));
+
+    exportToCSV(exportRows, `increment_${activeTab}.csv`);
+    message.success('Salary increments exported to CSV');
   };
 
   const columns = [
@@ -175,12 +206,20 @@ const IncrementManagementPage = () => {
       width: 130,
     },
     {
+      title: 'Reason',
+      dataIndex: 'reason',
+      key: 'reason',
+      render: (val) => val || '-',
+      width: 180,
+    },
+    {
       title: 'Status',
       dataIndex: 'status',
       key: 'status',
       render: (status) => {
-        const colors = { PENDING: 'blue', APPROVED: 'green', REJECTED: 'red', APPLIED: 'green' };
-        return <span style={{ color: colors[status] || 'black' }}>{status}</span>;
+        const displayStatus = status === 'APPLIED' ? 'APPROVED' : status;
+        const colors = { PENDING: 'blue', APPROVED: 'green', REJECTED: 'red' };
+        return <span style={{ color: colors[displayStatus] || 'black', fontWeight: 600 }}>{displayStatus}</span>;
       },
       width: 100,
     },
@@ -191,17 +230,21 @@ const IncrementManagementPage = () => {
         <div style={{ display: 'flex', gap: '8px' }}>
           {record.status === 'PENDING' && (
             <>
-              <Button
-                type="primary"
-                size="small"
-                onClick={() => {
-                  setSelectedIncrement(record);
-                  setApproveModalVisible(true);
-                }}
-                icon={<CheckCircleOutlined />}
+              <Popconfirm
+                title="Approve this increment?"
+                onConfirm={() => handleApprove(record)}
+                okText="Approve"
+                cancelText="Cancel"
               >
-                Approve
-              </Button>
+                <Button
+                  type="primary"
+                  size="small"
+                  loading={actionLoading}
+                  icon={<CheckCircleOutlined />}
+                >
+                  Approve
+                </Button>
+              </Popconfirm>
               <Button
                 danger
                 size="small"
@@ -244,10 +287,7 @@ const IncrementManagementPage = () => {
         onChange={setActiveTab}
         items={[
           { label: 'All', key: 'all' },
-          { label: 'Pending', key: 'pending' },
           { label: 'Approved', key: 'approved' },
-          { label: 'Applied', key: 'applied' },
-          { label: 'Rejected', key: 'rejected' },
         ]}
       />
 
@@ -347,39 +387,8 @@ const IncrementManagementPage = () => {
           </Form.Item>
 
           <Form.Item>
-            <Button type="primary" htmlType="submit" block>
-              Submit Request
-            </Button>
-          </Form.Item>
-        </Form>
-      </Modal>
-
-      {/* Approve Modal */}
-      <Modal
-        title="Approve Increment"
-        open={approveModalVisible}
-        onCancel={() => {
-          setApproveModalVisible(false);
-          approveForm.resetFields();
-        }}
-        footer={null}
-      >
-        <Form form={approveForm} layout="vertical" onFinish={handleApprove}>
-          <Form.Item
-            label="Approved By (User ID)"
-            name="approvedBy"
-            rules={[{ required: true, message: 'Please enter approver ID' }]}
-          >
-            <Input placeholder="User ID / Email" />
-          </Form.Item>
-
-          <Form.Item label="Notes" name="notes">
-            <Input.TextArea rows={3} placeholder="Approval notes" />
-          </Form.Item>
-
-          <Form.Item>
-            <Button type="primary" htmlType="submit" block>
-              Approve
+            <Button type="primary" htmlType="submit" block loading={actionLoading}>
+              Apply Salary Increment
             </Button>
           </Form.Item>
         </Form>
@@ -397,14 +406,6 @@ const IncrementManagementPage = () => {
       >
         <Form form={rejectForm} layout="vertical" onFinish={handleReject}>
           <Form.Item
-            label="Rejected By (User ID)"
-            name="rejectedBy"
-            rules={[{ required: true, message: 'Please enter rejector ID' }]}
-          >
-            <Input placeholder="User ID / Email" />
-          </Form.Item>
-
-          <Form.Item
             label="Rejection Reason"
             name="rejectionReason"
             rules={[{ required: true, message: 'Please provide rejection reason' }]}
@@ -413,8 +414,8 @@ const IncrementManagementPage = () => {
           </Form.Item>
 
           <Form.Item>
-            <Button danger htmlType="submit" block>
-              Reject
+            <Button danger htmlType="submit" block loading={actionLoading}>
+              Reject Increment
             </Button>
           </Form.Item>
         </Form>
