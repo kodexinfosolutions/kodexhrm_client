@@ -159,6 +159,7 @@ const Dashboard = () => {
 
   const sidebarLinks = [
     { key: "hr-dashboard", label: "HR Dashboard", icon: "space_dashboard", permission: true },
+    { key: "hr-expenses", label: "Expense Management", icon: "receipt", permission: canHRPayroll },
     { key: "staff-management", label: "Staff Management", icon: "badge", permission: canStaffAccess },
     { key: "shift-management", label: "Shift Management", icon: "schedule", permission: canStaffAccess },
     {
@@ -188,7 +189,6 @@ const Dashboard = () => {
         { key: "bonus-management", label: "Bonus Management", icon: "redeem", permission: canHRPayroll },
         { key: "hr-salary-abstract", label: "Salary Abstract", icon: "summarize", permission: canHRPayroll },
         { key: "hr-increment", label: "Salary Increments", icon: "trending_up", permission: canHRPayroll },
-        { key: "hr-expenses", label: "Expense Management", icon: "receipt", permission: canHRPayroll },
       ],
     },
     {
