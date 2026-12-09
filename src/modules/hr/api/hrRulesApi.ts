@@ -123,6 +123,10 @@ export const hrRulesApi = {
     const res = await axios.post('/hr/rules/holidays', payload);
     return res.data;
   },
+  updateHoliday: async (id: string, payload: Partial<HolidayRecord>) => {
+    const res = await axios.put(`/hr/rules/holidays/${id}`, payload);
+    return res.data;
+  },
   deleteHoliday: async (id: string) => {
     const res = await axios.delete(`/hr/rules/holidays/${id}`);
     return res.data;

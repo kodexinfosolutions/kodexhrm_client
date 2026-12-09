@@ -198,8 +198,8 @@ const LeaveManagementPage = ({ selfOnly: selfOnlyProp } = {}) => {
         leaveTypeId: values.leaveTypeId,
         fromDate: fromDate.format("YYYY-MM-DD"),
         toDate: toDate.format("YYYY-MM-DD"),
-        days: values.halfDay ? diffDays * 0.5 : diffDays,
-        halfDay: values.halfDay || false,
+        days: diffDays,
+        halfDay: false,
         reason: values.reason,
         staffId,
       });
@@ -420,12 +420,6 @@ const LeaveManagementPage = ({ selfOnly: selfOnlyProp } = {}) => {
           </Form.Item>
           <Form.Item name="dateRange" label="Date Range" rules={[{ required: true, message: "Select date range" }]}>
             <RangePicker style={{ width: "100%" }} />
-          </Form.Item>
-          <Form.Item name="halfDay" label="Half Day">
-            <Select defaultValue={false}>
-              <Option value={false}>Full Day</Option>
-              <Option value={true}>Half Day</Option>
-            </Select>
           </Form.Item>
           <Form.Item name="reason" label="Reason" rules={[{ required: true, message: "Provide reason" }]}>
             <TextArea rows={3} placeholder="Reason for leave" />

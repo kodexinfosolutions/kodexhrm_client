@@ -1,4 +1,6 @@
 import React, { useEffect, useState, useMemo } from "react";
+import * as XLSX from "xlsx";
+import { exportToCSV } from "../../../utils/exportCsv";
 import {
   Card,
   Table,
@@ -291,6 +293,9 @@ const StaffManagementPage = () => {
   const [salaryLoading, setSalaryLoading] = useState(false);
   const [savingSalary, setSavingSalary] = useState(false);
   const [statutorySettings, setStatutorySettings] = useState(null);
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+  const [bulkRows, setBulkRows] = useState([]);
+  const [bulkImporting, setBulkImporting] = useState(false);
 
   const [form] = Form.useForm();
   const [docForm] = Form.useForm();
@@ -388,10 +393,21 @@ const StaffManagementPage = () => {
     }
   };
 
+  const isBusFareComponent = (c) => {
+    const code = String(c?.code || "").toUpperCase();
+    const name = String(c?.name || "").toLowerCase();
+    return (
+      code === "BUS_FARE" ||
+      code === "BUS_FARE_DEDUCTION" ||
+      name.includes("bus fare") ||
+      name.includes("travel allowance")
+    );
+  };
+
   const buildEarningsFromGross = (gross, comps = salaryComponents) => {
     const grossVal = Number(gross || 0);
     const earnings = (comps || [])
-      .filter((c) => c.type === "EARNING")
+      .filter((c) => c.type === "EARNING" && !isBusFareComponent(c))
       .map((c) => {
         let val = 0;
         if (c.code === "BASIC") val = Math.round(grossVal * 0.5);
@@ -432,7 +448,7 @@ const StaffManagementPage = () => {
 
     const deductions = (comps || [])
       .filter((c) => {
-        if (c.type !== "DEDUCTION") return false;
+        if (c.type !== "DEDUCTION" && !isBusFareComponent(c)) return false;
         if (c.code === "PF" && !pf) return false;
         if (c.code === "ESI" && !esi) return false;
         return true;
@@ -548,9 +564,9 @@ const StaffManagementPage = () => {
     }
     setEditingStaff(record);
     setSalaryStaff(record);
-    const currentShiftId =
-      record.shiftAssignments?.[0]?.shiftId ||
-      record.shiftAssignments?.[0]?.shift?.id;
+    const currentShiftIds = (record.shiftAssignments || [])
+      .map((a) => a.shiftId || a.shift?.id)
+      .filter(Boolean);
     const currentMachineryIds = (record.machineries || [])
       .map((m) => m.machineryId || m.machinery?.id)
       .filter(Boolean);
@@ -558,7 +574,8 @@ const StaffManagementPage = () => {
 
     form.setFieldsValue({
       ...record,
-      shiftId: currentShiftId,
+      shiftIds: currentShiftIds,
+      shiftId: currentShiftIds[0] || undefined,
       machineryIds: currentMachineryIds,
       educationalQualification:
         record.educationalQualification || record.ugDegree || "",
@@ -587,7 +604,11 @@ const StaffManagementPage = () => {
         const rawItems = structData?.currentStructure || structData?.structure?.components || structData?.items || [];
         if (rawItems && rawItems.length > 0) {
           const earnings = rawItems
-            .filter((c) => c.component?.type === "EARNING" || c.type === "EARNING")
+            .filter(
+              (c) =>
+                (c.component?.type === "EARNING" || c.type === "EARNING") &&
+                !isBusFareComponent(c.component || c)
+            )
             .map((c) => ({
               componentId: c.componentId,
               name: c.component?.name || "Earning",
@@ -600,7 +621,12 @@ const StaffManagementPage = () => {
               isMonthly: c.isMonthly ?? true,
             }));
           const deductions = rawItems
-            .filter((c) => c.component?.type === "DEDUCTION" || c.type === "DEDUCTION")
+            .filter(
+              (c) =>
+                c.component?.type === "DEDUCTION" ||
+                c.type === "DEDUCTION" ||
+                isBusFareComponent(c.component || c)
+            )
             .map((c) => ({
               componentId: c.componentId,
               name: c.component?.name || "Deduction",
@@ -645,7 +671,8 @@ const StaffManagementPage = () => {
         bankIfsc: values.bankIfsc || "",
         bankBranch: values.bankBranch || "",
         machineryIds: values.machineryIds || [],
-        shiftId: values.shiftId || null,
+        shiftIds: values.shiftIds || [],
+        shiftId: values.shiftIds?.[0] || values.shiftId || null,
         educationalQualification: values.educationalQualification || "",
         previousCompany: values.previousCompany || "",
       };
@@ -1082,24 +1109,37 @@ const StaffManagementPage = () => {
       width: 170,
     },
     {
-      title: "Assigned Shift",
+      title: "Assigned Shift(s)",
       key: "shift",
       render: (_, record) => {
-        const shift = record.shiftAssignments?.[0]?.shift;
-        if (!shift) return <Tag color="default">Not Assigned</Tag>;
+        const assigned = (record.shiftAssignments || [])
+          .map((a) => a.shift)
+          .filter(Boolean);
+        if (assigned.length === 0) return <Tag color="default">Not Assigned</Tag>;
         return (
-          <Tooltip title={`Timings: ${shift.startTime} - ${shift.endTime} | Break: ${shift.breakDurationMinutes}m`}>
-            <Tag
-              color={shift.isNightShift ? "purple" : "geekblue"}
-              style={{ fontWeight: 700, padding: "2px 8px", borderRadius: 6 }}
-            >
-              {shift.isNightShift ? "🌙 " : "☀️ "}
-              {shift.name} ({shift.code})
-            </Tag>
-          </Tooltip>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+            {assigned.map((shift) => {
+              const isSunday =
+                String(shift.code || "").toUpperCase().startsWith("SUN") ||
+                String(shift.name || "").toLowerCase().includes("sunday");
+              return (
+                <Tooltip
+                  key={shift.id}
+                  title={`Timings: ${shift.startTime} - ${shift.endTime} | Working: ${shift.totalWorkingHours ?? 8}h`}
+                >
+                  <Tag
+                    color={isSunday ? "purple" : "geekblue"}
+                    style={{ fontWeight: 700, padding: "2px 8px", borderRadius: 6 }}
+                  >
+                    {shift.name} ({shift.code})
+                  </Tag>
+                </Tooltip>
+              );
+            })}
+          </div>
         );
       },
-      width: 160,
+      width: 190,
     },
     {
       title: "Machinery Operated",
@@ -1258,22 +1298,42 @@ const StaffManagementPage = () => {
         </div>
 
         {canCreateStaff && (
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={openCreate}
-            size="large"
-            style={{
-              height: 46,
-              padding: "0 24px",
-              fontWeight: 700,
-              backgroundColor: "#4f46e5",
-              borderRadius: 12,
-              boxShadow: "0 4px 12px rgba(79, 70, 229, 0.25)",
-            }}
-          >
-            Create Staff
-          </Button>
+          <Space wrap>
+            <Button
+              icon={<UploadOutlined />}
+              onClick={() => {
+                setBulkRows([]);
+                setBulkModalOpen(true);
+              }}
+              size="large"
+              style={{
+                height: 46,
+                padding: "0 20px",
+                fontWeight: 700,
+                borderRadius: 12,
+                borderColor: "#4f46e5",
+                color: "#4f46e5",
+              }}
+            >
+              Bulk Upload CSV
+            </Button>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={openCreate}
+              size="large"
+              style={{
+                height: 46,
+                padding: "0 24px",
+                fontWeight: 700,
+                backgroundColor: "#4f46e5",
+                borderRadius: 12,
+                boxShadow: "0 4px 12px rgba(79, 70, 229, 0.25)",
+              }}
+            >
+              Create Staff
+            </Button>
+          </Space>
         )}
       </div>
 
@@ -1462,13 +1522,21 @@ const StaffManagementPage = () => {
                 </Row>
                 <Row gutter={12}>
                   <Col span={12}>
-                    <Form.Item name="dateOfBirth" label={<span style={{ fontWeight: 700, fontSize: 12 }}>DATE OF BIRTH</span>}>
+                    <Form.Item
+                      name="dateOfBirth"
+                      label={<span style={{ fontWeight: 700, fontSize: 12 }}>DATE OF BIRTH</span>}
+                      rules={[{ required: true, message: "Please select date of birth" }]}
+                    >
                       <DatePicker size="middle" style={{ width: "100%" }} />
                     </Form.Item>
                   </Col>
                   <Col span={12}>
-                    <Form.Item name="maritalStatus" label={<span style={{ fontWeight: 700, fontSize: 12 }}>MARITAL STATUS</span>}>
-                      <Select size="middle">
+                    <Form.Item
+                      name="maritalStatus"
+                      label={<span style={{ fontWeight: 700, fontSize: 12 }}>MARITAL STATUS</span>}
+                      rules={[{ required: true, message: "Please select marital status" }]}
+                    >
+                      <Select size="middle" placeholder="Select Marital Status">
                         <Option value="MARRIED">Married</Option>
                         <Option value="SINGLE">Single</Option>
                         <Option value="OTHER">Other</Option>
@@ -1490,7 +1558,11 @@ const StaffManagementPage = () => {
                 </h4>
                 <Row gutter={12}>
                   <Col span={14}>
-                    <Form.Item name="educationalQualification" label={<span style={{ fontWeight: 700, fontSize: 12 }}>EDUCATIONAL QUALIFICATION</span>}>
+                    <Form.Item
+                      name="educationalQualification"
+                      label={<span style={{ fontWeight: 700, fontSize: 12 }}>EDUCATIONAL QUALIFICATION</span>}
+                      rules={[{ required: true, message: "Please select educational qualification" }]}
+                    >
                       <Select size="middle" placeholder="Select Qualification" allowClear showSearch>
                         <Option value="SSLC / 10th">SSLC / 10th</Option>
                         <Option value="HSC / 12th">HSC / 12th</Option>
@@ -1505,12 +1577,20 @@ const StaffManagementPage = () => {
                     </Form.Item>
                   </Col>
                   <Col span={10}>
-                    <Form.Item name="yearsOfExperience" label={<span style={{ fontWeight: 700, fontSize: 12 }}>YEARS OF EXP.</span>}>
+                    <Form.Item
+                      name="yearsOfExperience"
+                      label={<span style={{ fontWeight: 700, fontSize: 12 }}>YEARS OF EXP.</span>}
+                      rules={[{ required: true, message: "Please enter years of experience" }]}
+                    >
                       <InputNumber size="middle" style={{ width: "100%" }} min={0} placeholder="e.g. 5" />
                     </Form.Item>
                   </Col>
                 </Row>
-                <Form.Item name="previousCompany" label={<span style={{ fontWeight: 700, fontSize: 12 }}>PREVIOUS COMPANY / MILL</span>}>
+                <Form.Item
+                  name="previousCompany"
+                  label={<span style={{ fontWeight: 700, fontSize: 12 }}>PREVIOUS COMPANY / MILL</span>}
+                  rules={[{ required: true, message: "Please enter previous company / mill" }]}
+                >
                   <Input size="middle" placeholder="e.g. Sree Shanmugavel Mills, Dindigul" />
                 </Form.Item>
 
@@ -1522,6 +1602,7 @@ const StaffManagementPage = () => {
                       MACHINERY OPERATED (MULTI-SELECT)
                     </span>
                   }
+                  rules={[{ required: true, message: "Please select at least one machine" }]}
                 >
                   <Select
                     mode="multiple"
@@ -1562,24 +1643,40 @@ const StaffManagementPage = () => {
                 </h4>
                 <Row gutter={12}>
                   <Col span={12}>
-                    <Form.Item name="doorNo" label={<span style={{ fontWeight: 700, fontSize: 11 }}>DOOR / HOUSE NO</span>}>
+                    <Form.Item
+                      name="doorNo"
+                      label={<span style={{ fontWeight: 700, fontSize: 11 }}>DOOR / HOUSE NO</span>}
+                      rules={[{ required: true, message: "Please enter door / house no" }]}
+                    >
                       <Input size="middle" placeholder="Door No" />
                     </Form.Item>
                   </Col>
                   <Col span={12}>
-                    <Form.Item name="street" label={<span style={{ fontWeight: 700, fontSize: 11 }}>STREET / LANE</span>}>
+                    <Form.Item
+                      name="street"
+                      label={<span style={{ fontWeight: 700, fontSize: 11 }}>STREET / LANE</span>}
+                      rules={[{ required: true, message: "Please enter street / lane" }]}
+                    >
                       <Input size="middle" placeholder="Street" />
                     </Form.Item>
                   </Col>
                 </Row>
                 <Row gutter={12}>
                   <Col span={12}>
-                    <Form.Item name="area" label={<span style={{ fontWeight: 700, fontSize: 11 }}>VILLAGE / AREA</span>}>
+                    <Form.Item
+                      name="area"
+                      label={<span style={{ fontWeight: 700, fontSize: 11 }}>VILLAGE / AREA</span>}
+                      rules={[{ required: true, message: "Please enter village / area" }]}
+                    >
                       <Input size="middle" placeholder="Area" />
                     </Form.Item>
                   </Col>
                   <Col span={12}>
-                    <Form.Item name="district" label={<span style={{ fontWeight: 700, fontSize: 11 }}>DISTRICT</span>}>
+                    <Form.Item
+                      name="district"
+                      label={<span style={{ fontWeight: 700, fontSize: 11 }}>DISTRICT</span>}
+                      rules={[{ required: true, message: "Please enter district" }]}
+                    >
                       <Input size="middle" placeholder="District" />
                     </Form.Item>
                   </Col>
@@ -1595,23 +1692,28 @@ const StaffManagementPage = () => {
                   4. Shift & Job Allocation
                 </h4>
 
-                {/* Assigned Shift Dropdown */}
+                {/* Assigned Shift(s) Multi-Select */}
                 <Form.Item
-                  name="shiftId"
+                  name="shiftIds"
                   label={
                     <span style={{ fontWeight: 700, fontSize: 12, color: "#4338ca" }}>
-                      ASSIGNED SHIFT
+                      ASSIGNED SHIFT(S)
                     </span>
                   }
-                  rules={[{ required: true, message: "Please assign a shift" }]}
+                  rules={[{ required: true, message: "Please assign at least one shift" }]}
+                  extra="You can assign one or more shifts; payroll calculates according to assigned shifts."
                 >
-                  <Select size="middle" placeholder="Select Employee Shift">
-                    {shifts.map((s) => (
-                      <Option key={s.id} value={s.id}>
-                        {s.name} ({s.code}) — {s.startTime} to {s.endTime} {s.isNightShift ? "🌙 (Night)" : "☀️"}
-                      </Option>
-                    ))}
-                  </Select>
+                  <Select
+                    mode="multiple"
+                    size="middle"
+                    placeholder="Select one or more shifts"
+                    optionFilterProp="label"
+                    allowClear
+                    options={shifts.map((s) => ({
+                      value: s.id,
+                      label: `${s.name} (${s.code}) — ${s.startTime} to ${s.endTime}`,
+                    }))}
+                  />
                 </Form.Item>
 
                 <Form.Item name="designation" label={<span style={{ fontWeight: 700, fontSize: 12 }}>JOB TITLE / DESIGNATION</span>} rules={[{ required: true }]}>
@@ -1644,7 +1746,11 @@ const StaffManagementPage = () => {
                   </Select>
                 </Form.Item>
 
-                <Form.Item name="department" label={<span style={{ fontWeight: 700, fontSize: 12 }}>DEPARTMENT</span>}>
+                <Form.Item
+                  name="department"
+                  label={<span style={{ fontWeight: 700, fontSize: 12 }}>DEPARTMENT</span>}
+                  rules={[{ required: true, message: "Please select department" }]}
+                >
                   <Select
                     size="middle"
                     placeholder="Select Department"
@@ -1853,7 +1959,12 @@ const StaffManagementPage = () => {
                                 }}
                               >
                                 {salaryComponents
-                                  .filter((c) => c.type === "EARNING" && !employeeEarnings.some((e) => e.componentId === c.id))
+                                  .filter(
+                                    (c) =>
+                                      c.type === "EARNING" &&
+                                      !isBusFareComponent(c) &&
+                                      !employeeEarnings.some((e) => e.componentId === c.id)
+                                  )
                                   .map((c) => (
                                     <Option key={c.id} value={c.id}>
                                       {c.name}
@@ -1962,7 +2073,11 @@ const StaffManagementPage = () => {
                                 }}
                               >
                                 {salaryComponents
-                                  .filter((c) => c.type === "DEDUCTION" && !employeeDeductions.some((d) => d.componentId === c.id))
+                                  .filter(
+                                    (c) =>
+                                      (c.type === "DEDUCTION" || isBusFareComponent(c)) &&
+                                      !employeeDeductions.some((d) => d.componentId === c.id)
+                                  )
                                   .map((c) => (
                                     <Option key={c.id} value={c.id}>
                                       {c.name}
@@ -2068,24 +2183,40 @@ const StaffManagementPage = () => {
                 {/* Bank Account Details */}
                 <Row gutter={12}>
                   <Col span={12}>
-                    <Form.Item name="bankName" label={<span style={{ fontWeight: 700, fontSize: 11 }}>BANK NAME</span>}>
+                    <Form.Item
+                      name="bankName"
+                      label={<span style={{ fontWeight: 700, fontSize: 11 }}>BANK NAME</span>}
+                      rules={[{ required: true, message: "Please enter bank name" }]}
+                    >
                       <Input size="middle" prefix={<BankOutlined />} placeholder="e.g. SBI, Canara" />
                     </Form.Item>
                   </Col>
                   <Col span={12}>
-                    <Form.Item name="bankAccountNo" label={<span style={{ fontWeight: 700, fontSize: 11 }}>ACCOUNT NUMBER</span>}>
+                    <Form.Item
+                      name="bankAccountNo"
+                      label={<span style={{ fontWeight: 700, fontSize: 11 }}>ACCOUNT NUMBER</span>}
+                      rules={[{ required: true, message: "Please enter account number" }]}
+                    >
                       <Input size="middle" placeholder="Account No" />
                     </Form.Item>
                   </Col>
                 </Row>
                 <Row gutter={12}>
                   <Col span={12}>
-                    <Form.Item name="bankIfsc" label={<span style={{ fontWeight: 700, fontSize: 11 }}>IFSC CODE</span>}>
+                    <Form.Item
+                      name="bankIfsc"
+                      label={<span style={{ fontWeight: 700, fontSize: 11 }}>IFSC CODE</span>}
+                      rules={[{ required: true, message: "Please enter IFSC code" }]}
+                    >
                       <Input size="middle" placeholder="IFSC" />
                     </Form.Item>
                   </Col>
                   <Col span={12}>
-                    <Form.Item name="bankBranch" label={<span style={{ fontWeight: 700, fontSize: 11 }}>BRANCH NAME</span>}>
+                    <Form.Item
+                      name="bankBranch"
+                      label={<span style={{ fontWeight: 700, fontSize: 11 }}>BRANCH NAME</span>}
+                      rules={[{ required: true, message: "Please enter branch name" }]}
+                    >
                       <Input size="middle" placeholder="Branch" />
                     </Form.Item>
                   </Col>
@@ -2139,30 +2270,36 @@ const StaffManagementPage = () => {
                   </Col>
                 </Row>
 
-                <Row gutter={12}>
-                  <Col span={12}>
-                    <Form.Item name="uanNumber" label={<span style={{ fontWeight: 700, fontSize: 11 }}>UAN NUMBER</span>}>
-                      <Input size="middle" placeholder="12-digit UAN" maxLength={12} />
-                    </Form.Item>
-                  </Col>
-                  <Col span={12}>
-                    <Form.Item name="pfNumber" label={<span style={{ fontWeight: 700, fontSize: 11 }}>PF NUMBER</span>}>
-                      <Input size="middle" placeholder="PF Member ID" />
-                    </Form.Item>
-                  </Col>
-                </Row>
-                <Row gutter={12}>
-                  <Col span={12}>
-                    <Form.Item name="esiNumber" label={<span style={{ fontWeight: 700, fontSize: 11 }}>ESI NUMBER (IP NO)</span>}>
-                      <Input size="middle" placeholder="17-digit IP" maxLength={17} />
-                    </Form.Item>
-                  </Col>
-                  <Col span={12}>
-                    <Form.Item name="registrationNumber" label={<span style={{ fontWeight: 700, fontSize: 11 }}>FORM 25B REG NO</span>}>
-                      <Input size="middle" placeholder="Factory Reg No" />
-                    </Form.Item>
-                  </Col>
-                </Row>
+                {pfEnabledWatch && (
+                  <Row gutter={12}>
+                    <Col span={12}>
+                      <Form.Item name="uanNumber" label={<span style={{ fontWeight: 700, fontSize: 11 }}>UAN NUMBER</span>}>
+                        <Input size="middle" placeholder="12-digit UAN" maxLength={12} />
+                      </Form.Item>
+                    </Col>
+                    <Col span={12}>
+                      <Form.Item name="pfNumber" label={<span style={{ fontWeight: 700, fontSize: 11 }}>PF NUMBER</span>}>
+                        <Input size="middle" placeholder="PF Member ID" />
+                      </Form.Item>
+                    </Col>
+                  </Row>
+                )}
+                {(esiEnabledWatch || pfEnabledWatch) && (
+                  <Row gutter={12}>
+                    {esiEnabledWatch && (
+                      <Col span={12}>
+                        <Form.Item name="esiNumber" label={<span style={{ fontWeight: 700, fontSize: 11 }}>ESI NUMBER (IP NO)</span>}>
+                          <Input size="middle" placeholder="17-digit IP" maxLength={17} />
+                        </Form.Item>
+                      </Col>
+                    )}
+                    <Col span={12}>
+                      <Form.Item name="registrationNumber" label={<span style={{ fontWeight: 700, fontSize: 11 }}>FORM 25B REG NO</span>}>
+                        <Input size="middle" placeholder="Factory Reg No" />
+                      </Form.Item>
+                    </Col>
+                  </Row>
+                )}
               </div>
             </Col>
           </Row>
@@ -2808,6 +2945,256 @@ const StaffManagementPage = () => {
             </div>
           </div>
         )}
+      </Modal>
+      {/* Bulk Upload Staff CSV Modal */}
+      <Modal
+        title="Bulk Upload Staff (CSV)"
+        open={bulkModalOpen}
+        onCancel={() => setBulkModalOpen(false)}
+        width={960}
+        footer={[
+          <Button key="cancel" onClick={() => setBulkModalOpen(false)}>
+            Cancel
+          </Button>,
+          <Button
+            key="import"
+            type="primary"
+            loading={bulkImporting}
+            disabled={bulkRows.filter((r) => r.valid).length === 0}
+            onClick={async () => {
+              const validRows = bulkRows.filter((r) => r.valid);
+              if (!validRows.length) return;
+              setBulkImporting(true);
+              let createdCount = 0;
+              const errors = [];
+              for (const row of validRows) {
+                try {
+                  await createStaff(row.payload);
+                  createdCount += 1;
+                } catch (err) {
+                  errors.push(`${row.name}: ${err?.response?.data?.message || "Failed"}`);
+                }
+              }
+              setBulkImporting(false);
+              if (createdCount > 0) {
+                message.success(`Successfully created ${createdCount} staff member(s)`);
+                fetchStaff();
+              }
+              if (errors.length > 0) {
+                message.error(`Failed rows: ${errors.slice(0, 3).join(" | ")}`);
+              }
+              if (createdCount > 0 && errors.length === 0) {
+                setBulkModalOpen(false);
+                setBulkRows([]);
+              }
+            }}
+          >
+            Import Valid Staff ({bulkRows.filter((r) => r.valid).length})
+          </Button>,
+        ]}
+      >
+        <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+          <Alert
+            type="info"
+            showIcon
+            message="Download the Sample CSV matching all Create Staff form fields, fill in employee rows, and upload it below."
+            description="For multiple shifts or machines, separate codes/names with | (e.g. GS8|SUN). Dates must be YYYY-MM-DD."
+          />
+
+          <Space wrap>
+            <Button
+              icon={<DownloadOutlined />}
+              onClick={() => {
+                const defaultShiftCode = shifts?.[0]?.code || "GS8";
+                const defaultMachineryCode = machineries?.[0]?.code || machineries?.[0]?.name || "";
+                const sample = [
+                  {
+                    "Full Name": "R. Subramanian",
+                    "Employee ID": "",
+                    "Phone Number": "9876543210",
+                    Email: "subramanian@textile.com",
+                    "Date of Birth (YYYY-MM-DD)": "1992-05-14",
+                    "Marital Status (MARRIED/SINGLE/OTHER)": "MARRIED",
+                    "Portal Login Password": "password123",
+                    "Educational Qualification": "Diploma (Textile Technology)",
+                    "Years of Experience": 5,
+                    "Previous Company / Mill": "Sree Shanmugavel Mills, Dindigul",
+                    "Machinery Operated (Codes or Names separated by |)": defaultMachineryCode,
+                    "Door / House No": "12A",
+                    "Street / Lane": "Mill Road",
+                    "Village / Area": "Avinashi",
+                    District: "Tirupur",
+                    "Assigned Shift(s) (Codes separated by |)": defaultShiftCode,
+                    "Job Title / Designation": designations?.[0]?.name || "Sewing Operator",
+                    Department: departments?.[0]?.name || "Stitching / Sewing",
+                    "Date of Joining (YYYY-MM-DD)": dayjs().format("YYYY-MM-DD"),
+                    "Monthly Gross Salary": 18000,
+                    "Payment Mode (BANK_TRANSFER/CASH/CHEQUE)": "BANK_TRANSFER",
+                    "Bank Name": "State Bank of India",
+                    "Account Number": "123456789012",
+                    "IFSC Code": "SBIN0001234",
+                    "Branch Name": "Avinashi",
+                    "PF Applicable (YES/NO)": "YES",
+                    "ESI Applicable (YES/NO)": "YES",
+                    "UAN Number": "100123456789",
+                    "PF Number": "TN/CBE/0012345/000/0001",
+                    "ESI Number (IP No)": "56001234560000101",
+                    "Form 25B Reg No": "REG-TX-0105",
+                  },
+                ];
+                exportToCSV(sample, "sample-bulk-staff.csv");
+                message.success("Sample CSV downloaded");
+              }}
+            >
+              Download Sample CSV
+            </Button>
+
+            <Upload
+              accept=".csv"
+              showUploadList={false}
+              beforeUpload={async (file) => {
+                try {
+                  const buf = await file.arrayBuffer();
+                  const wb = XLSX.read(buf, { type: "array" });
+                  const ws = wb.Sheets[wb.SheetNames[0]];
+                  const rawRows = XLSX.utils.sheet_to_json(ws, { defval: "" });
+
+                  const parsed = rawRows.map((r, idx) => {
+                    const name = String(r["Full Name"] || "").trim();
+                    const phone = String(r["Phone Number"] || "").trim();
+                    const dob = String(r["Date of Birth (YYYY-MM-DD)"] || "").trim();
+                    const maritalStatus = String(r["Marital Status (MARRIED/SINGLE/OTHER)"] || "MARRIED").trim().toUpperCase();
+                    const edu = String(r["Educational Qualification"] || "").trim();
+                    const exp = Number(r["Years of Experience"] || 0);
+                    const prevComp = String(r["Previous Company / Mill"] || "").trim();
+                    const doorNo = String(r["Door / House No"] || "").trim();
+                    const street = String(r["Street / Lane"] || "").trim();
+                    const area = String(r["Village / Area"] || "").trim();
+                    const district = String(r["District"] || "").trim();
+                    const designation = String(r["Job Title / Designation"] || "").trim();
+                    const department = String(r["Department"] || "").trim();
+                    const joiningDate = String(r["Date of Joining (YYYY-MM-DD)"] || "").trim();
+                    const salary = Number(r["Monthly Gross Salary"] || 0);
+                    const bankName = String(r["Bank Name"] || "").trim();
+                    const bankAccountNo = String(r["Account Number"] || "").trim();
+                    const bankIfsc = String(r["IFSC Code"] || "").trim();
+                    const bankBranch = String(r["Branch Name"] || "").trim();
+
+                    const shiftTokens = String(r["Assigned Shift(s) (Codes separated by |)"] || "")
+                      .split(/[|,]/)
+                      .map((t) => t.trim().toUpperCase())
+                      .filter(Boolean);
+                    const matchedShiftIds = shiftTokens
+                      .map((tok) => shifts.find((s) => String(s.code).toUpperCase() === tok || String(s.name).toUpperCase() === tok)?.id)
+                      .filter(Boolean);
+
+                    const machTokens = String(r["Machinery Operated (Codes or Names separated by |)"] || "")
+                      .split(/[|,]/)
+                      .map((t) => t.trim().toLowerCase())
+                      .filter(Boolean);
+                    const matchedMachIds = machTokens
+                      .map((tok) => machineries.find((m) => String(m.code || "").toLowerCase() === tok || String(m.name || "").toLowerCase() === tok)?.id)
+                      .filter(Boolean);
+
+                    const pfEnabled = String(r["PF Applicable (YES/NO)"] || "YES").trim().toUpperCase() !== "NO";
+                    const esiEnabled = String(r["ESI Applicable (YES/NO)"] || "YES").trim().toUpperCase() !== "NO";
+
+                    const missing = [];
+                    if (!name) missing.push("Full Name");
+                    if (!/^\d{10}$/.test(phone)) missing.push("10-digit Phone");
+                    if (!designation) missing.push("Designation");
+                    if (!department) missing.push("Department");
+                    if (!joiningDate) missing.push("Joining Date");
+                    if (!salary || salary <= 0) missing.push("Salary");
+                    if (matchedShiftIds.length === 0) missing.push("Valid Shift Code");
+
+                    return {
+                      key: idx,
+                      name,
+                      phone,
+                      designation,
+                      department,
+                      salary,
+                      shiftsLabel: shiftTokens.join(", ") || "-",
+                      valid: missing.length === 0,
+                      error: missing.join(", "),
+                      payload: {
+                        name,
+                        ...(String(r["Employee ID"] || "").trim() ? { employeeId: String(r["Employee ID"]).trim() } : {}),
+                        phone,
+                        ...(String(r["Email"] || "").trim() ? { email: String(r["Email"]).trim() } : {}),
+                        ...(dob ? { dateOfBirth: new Date(dob).toISOString() } : {}),
+                        maritalStatus,
+                        ...(String(r["Portal Login Password"] || "").trim() ? { password: String(r["Portal Login Password"]).trim() } : {}),
+                        educationalQualification: edu,
+                        yearsOfExperience: exp,
+                        previousCompany: prevComp,
+                        machineryIds: matchedMachIds,
+                        doorNo,
+                        street,
+                        area,
+                        district,
+                        shiftIds: matchedShiftIds,
+                        shiftId: matchedShiftIds[0] || null,
+                        designation,
+                        department,
+                        joiningDate: joiningDate ? new Date(joiningDate).toISOString() : new Date().toISOString(),
+                        salary,
+                        paymentMode: String(r["Payment Mode (BANK_TRANSFER/CASH/CHEQUE)"] || "BANK_TRANSFER").trim().toUpperCase(),
+                        bankName,
+                        bankAccountNo,
+                        bankIfsc,
+                        bankBranch,
+                        pfEnabled,
+                        esiEnabled,
+                        ...(pfEnabled && r["UAN Number"] ? { uanNumber: String(r["UAN Number"]).trim() } : {}),
+                        ...(pfEnabled && r["PF Number"] ? { pfNumber: String(r["PF Number"]).trim() } : {}),
+                        ...(esiEnabled && r["ESI Number (IP No)"] ? { esiNumber: String(r["ESI Number (IP No)"]).trim() } : {}),
+                        ...(r["Form 25B Reg No"] ? { registrationNumber: String(r["Form 25B Reg No"]).trim() } : {}),
+                      },
+                    };
+                  });
+                  setBulkRows(parsed);
+                  message.success(`Parsed ${parsed.length} row(s) from CSV`);
+                } catch (err) {
+                  console.error(err);
+                  message.error("Failed to parse CSV file");
+                }
+                return false;
+              }}
+            >
+              <Button type="primary" icon={<UploadOutlined />}>
+                Select CSV File
+              </Button>
+            </Upload>
+          </Space>
+
+          {bulkRows.length > 0 && (
+            <Table
+              size="small"
+              dataSource={bulkRows}
+              pagination={{ pageSize: 6 }}
+              columns={[
+                { title: "Full Name", dataIndex: "name" },
+                { title: "Phone", dataIndex: "phone" },
+                { title: "Designation", dataIndex: "designation" },
+                { title: "Department", dataIndex: "department" },
+                { title: "Shift(s)", dataIndex: "shiftsLabel" },
+                { title: "Gross Salary", dataIndex: "salary", render: (v) => `₹${Number(v || 0).toLocaleString("en-IN")}` },
+                {
+                  title: "Validation",
+                  key: "valid",
+                  render: (_, r) =>
+                    r.valid ? (
+                      <Tag color="green">Ready</Tag>
+                    ) : (
+                      <Tag color="red">Missing: {r.error}</Tag>
+                    ),
+                },
+              ]}
+            />
+          )}
+        </Space>
       </Modal>
     </div>
   );

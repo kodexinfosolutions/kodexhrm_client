@@ -1009,38 +1009,65 @@ const PayrollPage = ({ selfOnly: selfOnlyProp } = {}) => {
       dataIndex: "status",
       render: (v) => <Tag color={PAY_STATUS_COLORS[v] || "default"}>{(v || "").toUpperCase()}</Tag>,
     },
-    {
-      title: "Actions",
-      key: "actions",
-      render: (_, record) => (
-        <Space>
-          <Button icon={<EyeOutlined />} size="small" onClick={() => openPayslip(record)} title="View Payslip" />
-          {canManagePayroll && record.isLivePreview && (
-            <Button
-              icon={<CalculatorOutlined />}
-              size="small"
-              type="primary"
-              ghost
-              onClick={() => handleGenerateSingle(record)}
-              title="Generate & Save Payroll"
-            />
-          )}
-          {canManagePayroll && !record.isLivePreview && !record.lopCancelled && (record.lopDays > 0 || record.permissionLopDays > 0) && (
-            <Popconfirm title="Cancel LOP and pay full salary?" onConfirm={() => handleCancelLOP(record)}>
-              <Button icon={<CloseCircleOutlined />} size="small" danger title="Cancel LOP" />
-            </Popconfirm>
-          )}
-          {canManagePayroll && !record.isLivePreview && (
-            <Button icon={<GiftOutlined />} size="small" onClick={() => openBonusModal(record)} title="Add Bonus/Incentive" />
-          )}
-          {canApprovePayroll && record.status === "generated" && (
-            <Popconfirm title="Approve this payroll?" onConfirm={() => handleApprove(record.id)}>
-              <Button icon={<CheckOutlined />} size="small" type="primary" title="Approve" />
-            </Popconfirm>
-          )}
-        </Space>
-      ),
-    },
+    ...(displayedPayrollData.some(
+      (r) =>
+        r.isLivePreview ||
+        r.status === "generated" ||
+        (canManagePayroll &&
+          !r.isLivePreview &&
+          !r.lopCancelled &&
+          (r.lopDays > 0 || r.permissionLopDays > 0))
+    )
+      ? [
+          {
+            title: "Actions",
+            key: "actions",
+            render: (_, record) => (
+              <Space>
+                {canManagePayroll && record.isLivePreview && (
+                  <Button
+                    icon={<CalculatorOutlined />}
+                    size="small"
+                    type="primary"
+                    ghost
+                    onClick={() => handleGenerateSingle(record)}
+                    title="Generate & Save Payroll"
+                  />
+                )}
+                {canManagePayroll &&
+                  !record.isLivePreview &&
+                  !record.lopCancelled &&
+                  (record.lopDays > 0 || record.permissionLopDays > 0) && (
+                    <Popconfirm
+                      title="Cancel LOP and pay full salary?"
+                      onConfirm={() => handleCancelLOP(record)}
+                    >
+                      <Button
+                        icon={<CloseCircleOutlined />}
+                        size="small"
+                        danger
+                        title="Cancel LOP"
+                      />
+                    </Popconfirm>
+                  )}
+                {canApprovePayroll && record.status === "generated" && (
+                  <Popconfirm
+                    title="Approve this payroll?"
+                    onConfirm={() => handleApprove(record.id)}
+                  >
+                    <Button
+                      icon={<CheckOutlined />}
+                      size="small"
+                      type="primary"
+                      title="Approve"
+                    />
+                  </Popconfirm>
+                )}
+              </Space>
+            ),
+          },
+        ]
+      : []),
   ];
 
   const lopColumns = [

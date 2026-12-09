@@ -95,12 +95,40 @@ const BonusManagementPage = () => {
   // Bulk selection
   const [selectedRowKeys, setSelectedRowKeys] = useState([]);
   const [bulkPayLoading, setBulkPayLoading] = useState(false);
+  const [bulkApproveLoading, setBulkApproveLoading] = useState(false);
 
   // Modals
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [extraModalVisible, setExtraModalVisible] = useState(false);
   const [rejectModalVisible, setRejectModalVisible] = useState(false);
   const [selectedBonusId, setSelectedBonusId] = useState(null);
+  const [selectedIsExtra, setSelectedIsExtra] = useState(false);
+
+  const bonusOnlyRecords = useMemo(
+    () => bonuses.filter((r) => !isExtraAllowanceRecord(r)),
+    [bonuses]
+  );
+  const extraAllowanceRecords = useMemo(
+    () => bonuses.filter(isExtraAllowanceRecord),
+    [bonuses]
+  );
+
+  const bonusSummaryStats = useMemo(() => {
+    const approved = bonusOnlyRecords.filter((r) => r.approvalStatus === "APPROVED");
+    const paid = bonusOnlyRecords.filter((r) => r.paymentStatus === "PAID");
+    const totalCreated = bonusOnlyRecords.reduce((s, r) => s + Number(r.amount || 0), 0);
+    const totalApproved = approved.reduce((s, r) => s + Number(r.amount || 0), 0);
+    const totalPaid = paid.reduce((s, r) => s + Number(r.amount || 0), 0);
+    return {
+      totalCreated,
+      totalApproved,
+      totalPaid,
+      pendingAmount: totalApproved - totalPaid,
+      totalCount: bonusOnlyRecords.length,
+      approvedCount: approved.length,
+      paidCount: paid.length,
+    };
+  }, [bonusOnlyRecords]);
   const [createDeptFilter, setCreateDeptFilter] = useState(null);
   const [extraDeptFilter, setExtraDeptFilter] = useState(null);
 
@@ -347,8 +375,8 @@ const BonusManagementPage = () => {
       const typeLabel = isExtra
         ? "Extra Allowance"
         : bonusTypeObj
-        ? bonusTypeObj.label.split("/")[0].trim()
-        : r.bonusType || "";
+          ? bonusTypeObj.label.split("/")[0].trim()
+          : r.bonusType || "";
 
       return {
         "Employee ID": r.staff?.employeeId || "",
@@ -371,18 +399,25 @@ const BonusManagementPage = () => {
     message.success("Bonus & Extra Allowance CSV exported");
   };
 
-  const handleApprove = async (id) => {
+  const handleApprove = async (record) => {
+    const isExtra = isExtraAllowanceRecord(record);
     try {
-      await approveBonus(id);
-      message.success("Bonus approved successfully");
+      await approveBonus(record.id);
+      message.success(
+        isExtra ? "Extra allowance approved successfully" : "Bonus approved successfully"
+      );
       fetchBonusData();
     } catch (err) {
-      message.error(err?.response?.data?.message || "Failed to approve bonus");
+      message.error(
+        err?.response?.data?.message ||
+        (isExtra ? "Failed to approve extra allowance" : "Failed to approve bonus")
+      );
     }
   };
 
-  const handleOpenReject = (id) => {
-    setSelectedBonusId(id);
+  const handleOpenReject = (record) => {
+    setSelectedBonusId(record.id);
+    setSelectedIsExtra(isExtraAllowanceRecord(record));
     rejectForm.resetFields();
     setRejectModalVisible(true);
   };
@@ -391,30 +426,44 @@ const BonusManagementPage = () => {
     try {
       const values = await rejectForm.validateFields();
       await rejectBonus(selectedBonusId, values.reason);
-      message.success("Bonus rejected");
+      message.success(selectedIsExtra ? "Extra allowance rejected" : "Bonus rejected");
       setRejectModalVisible(false);
       fetchBonusData();
     } catch (err) {
-      message.error(err?.response?.data?.message || "Failed to reject bonus");
+      message.error(
+        err?.response?.data?.message ||
+        (selectedIsExtra ? "Failed to reject extra allowance" : "Failed to reject bonus")
+      );
     }
   };
 
-  const handlePay = async (id) => {
+  const handlePay = async (record) => {
+    const isExtra = isExtraAllowanceRecord(record);
     try {
-      await markPaidBonus(id, { paymentMode: "BANK_TRANSFER" });
-      message.success("Bonus marked as paid successfully");
+      await markPaidBonus(record.id, { paymentMode: "BANK_TRANSFER" });
+      message.success(
+        isExtra
+          ? "Extra allowance marked as paid successfully"
+          : "Bonus marked as paid successfully"
+      );
       fetchBonusData();
     } catch (err) {
-      message.error(err?.response?.data?.message || "Failed to mark bonus as paid");
+      message.error(
+        err?.response?.data?.message ||
+        (isExtra ? "Failed to mark extra allowance as paid" : "Failed to mark bonus as paid")
+      );
     }
   };
 
-  const handleBulkPay = async () => {
+  const handleBulkPay = async (isExtraTab = false) => {
     if (selectedRowKeys.length === 0) return;
     try {
       setBulkPayLoading(true);
       await bulkPayBonus({ ids: selectedRowKeys, paymentMode: "BANK_TRANSFER" });
-      message.success(`Successfully marked ${selectedRowKeys.length} bonus record(s) as paid!`);
+      message.success(
+        `Successfully marked ${selectedRowKeys.length} ${isExtraTab ? "extra allowance" : "bonus"
+        } record(s) as paid!`
+      );
       setSelectedRowKeys([]);
       fetchBonusData();
     } catch (err) {
@@ -424,13 +473,56 @@ const BonusManagementPage = () => {
     }
   };
 
-  const handleDelete = async (id) => {
+  const handleApproveAll = async (records, isExtraTab = false) => {
+    const pendingList = (records || []).filter((r) => r.approvalStatus === "PENDING");
+    if (pendingList.length === 0) return;
     try {
-      await deleteBonus(id);
-      message.success("Bonus entry deleted");
+      setBulkApproveLoading(true);
+      await Promise.all(pendingList.map((r) => approveBonus(r.id)));
+      message.success(
+        `Approved all ${pendingList.length} ${isExtraTab ? "extra allowance" : "bonus"
+        } record(s) successfully!`
+      );
       fetchBonusData();
     } catch (err) {
-      message.error(err?.response?.data?.message || "Failed to delete bonus");
+      message.error(err?.response?.data?.message || "Failed to approve all records");
+    } finally {
+      setBulkApproveLoading(false);
+    }
+  };
+
+  const handlePayAll = async (records, isExtraTab = false) => {
+    const unpaidApprovedIds = (records || [])
+      .filter((r) => r.approvalStatus === "APPROVED" && r.paymentStatus === "PENDING")
+      .map((r) => r.id);
+    if (unpaidApprovedIds.length === 0) return;
+    try {
+      setBulkPayLoading(true);
+      await bulkPayBonus({ ids: unpaidApprovedIds, paymentMode: "BANK_TRANSFER" });
+      message.success(
+        `Paid all ${unpaidApprovedIds.length} ${isExtraTab ? "extra allowance" : "bonus"
+        } record(s) successfully!`
+      );
+      setSelectedRowKeys([]);
+      fetchBonusData();
+    } catch (err) {
+      message.error(err?.response?.data?.message || "Failed to pay all records");
+    } finally {
+      setBulkPayLoading(false);
+    }
+  };
+
+  const handleDelete = async (record) => {
+    const isExtra = isExtraAllowanceRecord(record);
+    try {
+      await deleteBonus(record.id);
+      message.success(isExtra ? "Extra allowance entry deleted" : "Bonus entry deleted");
+      fetchBonusData();
+    } catch (err) {
+      message.error(
+        err?.response?.data?.message ||
+        (isExtra ? "Failed to delete extra allowance" : "Failed to delete bonus")
+      );
     }
   };
 
@@ -504,59 +596,64 @@ const BonusManagementPage = () => {
     {
       title: "Actions",
       key: "actions",
-      render: (_, r) => (
-        <Space size="small">
-          {r.approvalStatus === "PENDING" && (
-            <>
-              <Button
-                size="small"
-                type="primary"
-                icon={<CheckOutlined />}
-                onClick={() => handleApprove(r.id)}
-              >
-                Approve
-              </Button>
-              <Button
-                size="small"
-                danger
-                icon={<CloseOutlined />}
-                onClick={() => handleOpenReject(r.id)}
-              >
-                Reject
-              </Button>
-            </>
-          )}
+      render: (_, r) => {
+        const isExtra = isExtraAllowanceRecord(r);
+        const entityLabel = isExtra ? "Extra Allowance" : "Bonus";
+        const entityLower = isExtra ? "extra allowance" : "bonus";
+        return (
+          <Space size="small">
+            {r.approvalStatus === "PENDING" && (
+              <>
+                <Button
+                  size="small"
+                  type="primary"
+                  icon={<CheckOutlined />}
+                  onClick={() => handleApprove(r)}
+                >
+                  Approve
+                </Button>
+                <Button
+                  size="small"
+                  danger
+                  icon={<CloseOutlined />}
+                  onClick={() => handleOpenReject(r)}
+                >
+                  Reject
+                </Button>
+              </>
+            )}
 
-          {r.approvalStatus === "APPROVED" && r.paymentStatus === "PENDING" && (
-            <Popconfirm
-              title="Confirm Bonus Payment"
-              description={`Mark bonus of ₹${Number(r.amount || 0).toLocaleString()} for ${r.staff?.name} as Paid?`}
-              onConfirm={() => handlePay(r.id)}
-              okText="Yes, Pay"
-              cancelText="Cancel"
-              okButtonProps={{ style: { background: "#10b981", borderColor: "#10b981" } }}
-            >
-              <Button
-                size="small"
-                style={{ background: "#10b981", borderColor: "#10b981", color: "#fff", fontWeight: 600 }}
-                icon={<DollarOutlined />}
+            {r.approvalStatus === "APPROVED" && r.paymentStatus === "PENDING" && (
+              <Popconfirm
+                title={`Confirm ${entityLabel} Payment`}
+                description={`Mark ${entityLower} of ₹${Number(r.amount || 0).toLocaleString()} for ${r.staff?.name} as Paid?`}
+                onConfirm={() => handlePay(r)}
+                okText="Yes, Pay"
+                cancelText="Cancel"
+                okButtonProps={{ style: { background: "#10b981", borderColor: "#10b981" } }}
               >
-                Pay
-              </Button>
-            </Popconfirm>
-          )}
+                <Button
+                  size="small"
+                  style={{ background: "#10b981", borderColor: "#10b981", color: "#fff", fontWeight: 600 }}
+                  icon={<DollarOutlined />}
+                >
+                  Pay
+                </Button>
+              </Popconfirm>
+            )}
 
-          {r.paymentStatus !== "PAID" && (
-            <Popconfirm
-              title="Delete Bonus?"
-              description="Are you sure you want to delete this bonus entry?"
-              onConfirm={() => handleDelete(r.id)}
-            >
-              <Button size="small" type="text" danger icon={<DeleteOutlined />} />
-            </Popconfirm>
-          )}
-        </Space>
-      ),
+            {r.paymentStatus !== "PAID" && (
+              <Popconfirm
+                title={`Delete ${entityLabel}?`}
+                description={`Are you sure you want to delete this ${entityLower} entry?`}
+                onConfirm={() => handleDelete(r)}
+              >
+                <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+              </Popconfirm>
+            )}
+          </Space>
+        );
+      },
     },
   ];
 
@@ -607,44 +704,83 @@ const BonusManagementPage = () => {
         </Space>
       </div>
 
-      {/* Metric Cards */}
+      {/* Metric Cards (switches cleanly between Bonus and Extra Allowance tabs) */}
       <Row gutter={16} style={{ marginBottom: 20 }}>
         <Col span={6}>
           <Card style={{ borderRadius: 16 }}>
             <Statistic
-              title="Total Bonus Created"
-              value={reports?.summary?.totalBonusCreated || 0}
+              title={
+                activeTab === "extra-allowances" || activeTab === "allowance-reports"
+                  ? "Total Extra Allowance"
+                  : "Total Bonus Created"
+              }
+              value={
+                activeTab === "extra-allowances" || activeTab === "allowance-reports"
+                  ? allowanceReportData.summary.totalAllowanceCreated || 0
+                  : bonusSummaryStats.totalCreated
+              }
               prefix="₹"
-              valueStyle={{ color: "#3b82f6", fontWeight: 800 }}
+              valueStyle={{
+                color:
+                  activeTab === "extra-allowances" || activeTab === "allowance-reports"
+                    ? "#0891b2"
+                    : "#3b82f6",
+                fontWeight: 800,
+              }}
             />
             <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>
-              Total records: {reports?.summary?.totalCount || 0}
+              Total records:{" "}
+              {activeTab === "extra-allowances" || activeTab === "allowance-reports"
+                ? allowanceReportData.summary.totalCount || 0
+                : bonusSummaryStats.totalCount}
             </div>
           </Card>
         </Col>
         <Col span={6}>
           <Card style={{ borderRadius: 16 }}>
             <Statistic
-              title="Approved Bonus"
-              value={reports?.summary?.totalApprovedAmount || 0}
+              title={
+                activeTab === "extra-allowances" || activeTab === "allowance-reports"
+                  ? "Approved Extra Allowance"
+                  : "Approved Bonus"
+              }
+              value={
+                activeTab === "extra-allowances" || activeTab === "allowance-reports"
+                  ? allowanceReportData.summary.totalApprovedAmount || 0
+                  : bonusSummaryStats.totalApproved
+              }
               prefix="₹"
               valueStyle={{ color: "#10b981", fontWeight: 800 }}
             />
             <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>
-              Approved count: {reports?.summary?.approvedCount || 0}
+              Approved count:{" "}
+              {activeTab === "extra-allowances" || activeTab === "allowance-reports"
+                ? allowanceReportData.summary.approvedCount || 0
+                : bonusSummaryStats.approvedCount}
             </div>
           </Card>
         </Col>
         <Col span={6}>
           <Card style={{ borderRadius: 16 }}>
             <Statistic
-              title="Paid Bonus"
-              value={reports?.summary?.totalPaidAmount || 0}
+              title={
+                activeTab === "extra-allowances" || activeTab === "allowance-reports"
+                  ? "Paid Extra Allowance"
+                  : "Paid Bonus"
+              }
+              value={
+                activeTab === "extra-allowances" || activeTab === "allowance-reports"
+                  ? allowanceReportData.summary.totalPaidAmount || 0
+                  : bonusSummaryStats.totalPaid
+              }
               prefix="₹"
               valueStyle={{ color: "#0284c7", fontWeight: 800 }}
             />
             <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>
-              Paid count: {reports?.summary?.paidCount || 0}
+              Paid count:{" "}
+              {activeTab === "extra-allowances" || activeTab === "allowance-reports"
+                ? allowanceReportData.summary.paidCount || 0
+                : bonusSummaryStats.paidCount}
             </div>
           </Card>
         </Col>
@@ -652,7 +788,11 @@ const BonusManagementPage = () => {
           <Card style={{ borderRadius: 16 }}>
             <Statistic
               title="Pending Payment"
-              value={reports?.summary?.pendingAmount || 0}
+              value={
+                activeTab === "extra-allowances" || activeTab === "allowance-reports"
+                  ? allowanceReportData.summary.pendingAmount || 0
+                  : bonusSummaryStats.pendingAmount
+              }
               prefix="₹"
               valueStyle={{ color: "#f59e0b", fontWeight: 800 }}
             />
@@ -665,14 +805,17 @@ const BonusManagementPage = () => {
 
       <Tabs
         activeKey={activeTab}
-        onChange={setActiveTab}
+        onChange={(k) => {
+          setSelectedRowKeys([]);
+          setActiveTab(k);
+        }}
         type="card"
         items={[
           {
             key: "bonuses",
             label: (
               <span>
-                <GiftOutlined /> Bonus Transactions ({bonuses.length})
+                <GiftOutlined /> Bonus Transactions ({bonusOnlyRecords.length})
               </span>
             ),
             children: (
@@ -721,21 +864,78 @@ const BonusManagementPage = () => {
                     </Select>
                   </Space>
 
-                  {/* Quick Select Unpaid Action */}
-                  {bonuses.some((b) => b.paymentStatus !== "PAID") && (
-                    <Button
-                      size="middle"
-                      style={{ borderRadius: 8 }}
-                      onClick={() => {
-                        const unpaidIds = bonuses
-                          .filter((b) => b.paymentStatus !== "PAID")
-                          .map((b) => b.id);
-                        setSelectedRowKeys(unpaidIds);
-                      }}
-                    >
-                      Select All Unpaid ({bonuses.filter((b) => b.paymentStatus !== "PAID").length})
-                    </Button>
-                  )}
+                  {/* Approve All / Pay All (shown only after all pending are approved) / Select Unpaid */}
+                  <Space wrap>
+                    {bonusOnlyRecords.some((b) => b.approvalStatus === "PENDING") ? (
+                      <Popconfirm
+                        title="Approve All Bonuses"
+                        description={`Approve all ${bonusOnlyRecords.filter((b) => b.approvalStatus === "PENDING").length
+                          } pending bonus record(s)?`}
+                        onConfirm={() => handleApproveAll(bonusOnlyRecords, false)}
+                        okText="Yes, Approve All"
+                        cancelText="Cancel"
+                      >
+                        <Button
+                          type="primary"
+                          icon={<CheckOutlined />}
+                          loading={bulkApproveLoading}
+                          style={{ borderRadius: 8, fontWeight: 600 }}
+                        >
+                          Approve All ({bonusOnlyRecords.filter((b) => b.approvalStatus === "PENDING").length})
+                        </Button>
+                      </Popconfirm>
+                    ) : (
+                      bonusOnlyRecords.some(
+                        (b) => b.approvalStatus === "APPROVED" && b.paymentStatus === "PENDING"
+                      ) && (
+                        <Popconfirm
+                          title="Pay All Bonuses"
+                          description={`Mark all ${bonusOnlyRecords.filter(
+                            (b) => b.approvalStatus === "APPROVED" && b.paymentStatus === "PENDING"
+                          ).length
+                            } approved bonus record(s) as Paid?`}
+                          onConfirm={() => handlePayAll(bonusOnlyRecords, false)}
+                          okText="Yes, Pay All"
+                          cancelText="Cancel"
+                          okButtonProps={{ style: { background: "#10b981", borderColor: "#10b981" } }}
+                        >
+                          <Button
+                            type="primary"
+                            icon={<DollarOutlined />}
+                            loading={bulkPayLoading}
+                            style={{
+                              borderRadius: 8,
+                              background: "#10b981",
+                              borderColor: "#10b981",
+                              fontWeight: 600,
+                            }}
+                          >
+                            Pay All (
+                            {
+                              bonusOnlyRecords.filter(
+                                (b) => b.approvalStatus === "APPROVED" && b.paymentStatus === "PENDING"
+                              ).length
+                            }
+                            )
+                          </Button>
+                        </Popconfirm>
+                      )
+                    )}
+                    {bonusOnlyRecords.some((b) => b.paymentStatus !== "PAID") && (
+                      <Button
+                        size="middle"
+                        style={{ borderRadius: 8 }}
+                        onClick={() => {
+                          const unpaidIds = bonusOnlyRecords
+                            .filter((b) => b.paymentStatus !== "PAID")
+                            .map((b) => b.id);
+                          setSelectedRowKeys(unpaidIds);
+                        }}
+                      >
+                        Select All Unpaid ({bonusOnlyRecords.filter((b) => b.paymentStatus !== "PAID").length})
+                      </Button>
+                    )}
+                  </Space>
                 </div>
 
                 {/* Bulk Actions Banner */}
@@ -763,7 +963,7 @@ const BonusManagementPage = () => {
                     <Popconfirm
                       title="Bulk Pay Confirmation"
                       description={`Are you sure you want to mark all ${selectedRowKeys.length} selected bonus(es) as Paid?`}
-                      onConfirm={handleBulkPay}
+                      onConfirm={() => handleBulkPay(false)}
                       okText="Yes, Mark All as Paid"
                       cancelText="Cancel"
                       okButtonProps={{ style: { background: "#10b981", borderColor: "#10b981" } }}
@@ -788,10 +988,197 @@ const BonusManagementPage = () => {
                       disabled: record.paymentStatus === "PAID",
                     }),
                   }}
-                  dataSource={bonuses}
+                  dataSource={bonusOnlyRecords}
                   columns={columns}
                   rowKey="id"
                   loading={loading}
+                  pagination={{ pageSize: 10 }}
+                />
+              </Card>
+            ),
+          },
+          {
+            key: "extra-allowances",
+            label: (
+              <span>
+                <DollarOutlined /> Extra Allowance Transactions ({extraAllowanceRecords.length})
+              </span>
+            ),
+            children: (
+              <Card style={{ borderRadius: 16 }}>
+                {/* Filters & Bulk Quick Action */}
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 12 }}>
+                  <Space wrap size="middle">
+                    <DatePicker.MonthPicker
+                      value={dayjs(selectedMonth)}
+                      onChange={(d) => setSelectedMonth(d ? d.format("YYYY-MM") : dayjs().format("YYYY-MM"))}
+                      placeholder="Select Month"
+                    />
+                    <Select
+                      allowClear
+                      placeholder="Filter by Department"
+                      style={{ width: 180 }}
+                      value={filterDept}
+                      onChange={setFilterDept}
+                    >
+                      {departments.map((d) => (
+                        <Option key={d.id} value={d.name}>
+                          {d.name}
+                        </Option>
+                      ))}
+                    </Select>
+                    <Select
+                      allowClear
+                      placeholder="Approval Status"
+                      style={{ width: 150 }}
+                      value={filterApproval}
+                      onChange={setFilterApproval}
+                    >
+                      <Option value="PENDING">Pending</Option>
+                      <Option value="APPROVED">Approved</Option>
+                      <Option value="REJECTED">Rejected</Option>
+                    </Select>
+                    <Select
+                      allowClear
+                      placeholder="Payment Status"
+                      style={{ width: 150 }}
+                      value={filterPayment}
+                      onChange={setFilterPayment}
+                    >
+                      <Option value="PENDING">Pending</Option>
+                      <Option value="PAID">Paid</Option>
+                    </Select>
+                  </Space>
+
+                  {/* Approve All / Pay All (shown only after all pending are approved) / Select Unpaid */}
+                  <Space wrap>
+                    {extraAllowanceRecords.some((b) => b.approvalStatus === "PENDING") ? (
+                      <Popconfirm
+                        title="Approve All Extra Allowances"
+                        description={`Approve all ${extraAllowanceRecords.filter((b) => b.approvalStatus === "PENDING").length
+                          } pending extra allowance record(s)?`}
+                        onConfirm={() => handleApproveAll(extraAllowanceRecords, true)}
+                        okText="Yes, Approve All"
+                        cancelText="Cancel"
+                      >
+                        <Button
+                          type="primary"
+                          icon={<CheckOutlined />}
+                          loading={bulkApproveLoading}
+                          style={{ borderRadius: 8, fontWeight: 600 }}
+                        >
+                          Approve All ({extraAllowanceRecords.filter((b) => b.approvalStatus === "PENDING").length})
+                        </Button>
+                      </Popconfirm>
+                    ) : (
+                      extraAllowanceRecords.some(
+                        (b) => b.approvalStatus === "APPROVED" && b.paymentStatus === "PENDING"
+                      ) && (
+                        <Popconfirm
+                          title="Pay All Extra Allowances"
+                          description={`Mark all ${extraAllowanceRecords.filter(
+                            (b) => b.approvalStatus === "APPROVED" && b.paymentStatus === "PENDING"
+                          ).length
+                            } approved extra allowance record(s) as Paid?`}
+                          onConfirm={() => handlePayAll(extraAllowanceRecords, true)}
+                          okText="Yes, Pay All"
+                          cancelText="Cancel"
+                          okButtonProps={{ style: { background: "#0891b2", borderColor: "#0891b2" } }}
+                        >
+                          <Button
+                            type="primary"
+                            icon={<DollarOutlined />}
+                            loading={bulkPayLoading}
+                            style={{
+                              borderRadius: 8,
+                              background: "#0891b2",
+                              borderColor: "#0891b2",
+                              fontWeight: 600,
+                            }}
+                          >
+                            Pay All (
+                            {
+                              extraAllowanceRecords.filter(
+                                (b) => b.approvalStatus === "APPROVED" && b.paymentStatus === "PENDING"
+                              ).length
+                            }
+                            )
+                          </Button>
+                        </Popconfirm>
+                      )
+                    )}
+                    {extraAllowanceRecords.some((b) => b.paymentStatus !== "PAID") && (
+                      <Button
+                        size="middle"
+                        style={{ borderRadius: 8 }}
+                        onClick={() => {
+                          const unpaidIds = extraAllowanceRecords
+                            .filter((b) => b.paymentStatus !== "PAID")
+                            .map((b) => b.id);
+                          setSelectedRowKeys(unpaidIds);
+                        }}
+                      >
+                        Select All Unpaid ({extraAllowanceRecords.filter((b) => b.paymentStatus !== "PAID").length})
+                      </Button>
+                    )}
+                  </Space>
+                </div>
+
+                {/* Bulk Actions Banner */}
+                {selectedRowKeys.length > 0 && (
+                  <div
+                    style={{
+                      marginBottom: 16,
+                      padding: "12px 18px",
+                      background: "#ecfeff",
+                      border: "1px solid #67e8f9",
+                      borderRadius: 10,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                    }}
+                  >
+                    <Space size="middle">
+                      <span style={{ fontWeight: 700, color: "#155e75", fontSize: 14 }}>
+                        ✓ {selectedRowKeys.length} extra allowance record(s) selected
+                      </span>
+                      <Button size="small" onClick={() => setSelectedRowKeys([])}>
+                        Clear Selection
+                      </Button>
+                    </Space>
+                    <Popconfirm
+                      title="Bulk Extra Allowance Payment"
+                      description={`Are you sure you want to mark all ${selectedRowKeys.length} selected extra allowance(s) as Paid?`}
+                      onConfirm={() => handleBulkPay(true)}
+                      okText="Yes, Mark All as Paid"
+                      cancelText="Cancel"
+                      okButtonProps={{ style: { background: "#0891b2", borderColor: "#0891b2" } }}
+                    >
+                      <Button
+                        type="primary"
+                        icon={<DollarOutlined />}
+                        style={{ background: "#0891b2", borderColor: "#0891b2", fontWeight: 700 }}
+                        loading={bulkPayLoading}
+                      >
+                        Bulk Pay Selected ({selectedRowKeys.length})
+                      </Button>
+                    </Popconfirm>
+                  </div>
+                )}
+
+                <Table
+                  rowSelection={{
+                    selectedRowKeys,
+                    onChange: (keys) => setSelectedRowKeys(keys),
+                    getCheckboxProps: (record) => ({
+                      disabled: record.paymentStatus === "PAID",
+                    }),
+                  }}
+                  dataSource={extraAllowanceRecords}
+                  columns={columns}
+                  rowKey="id"
+                  loading={loading}
+                  locale={{ emptyText: "No extra allowance transactions for this month" }}
                   pagination={{ pageSize: 10 }}
                 />
               </Card>
@@ -1315,7 +1702,7 @@ const BonusManagementPage = () => {
 
       {/* Reject Modal */}
       <Modal
-        title="Reject Bonus Request"
+        title={selectedIsExtra ? "Reject Extra Allowance Request" : "Reject Bonus Request"}
         open={rejectModalVisible}
         onCancel={() => setRejectModalVisible(false)}
         onOk={handleConfirmReject}
@@ -1326,7 +1713,14 @@ const BonusManagementPage = () => {
             label="Rejection Reason"
             rules={[{ required: true, message: "Please specify reason" }]}
           >
-            <Input.TextArea rows={3} placeholder="State reason for rejecting bonus" />
+            <Input.TextArea
+              rows={3}
+              placeholder={
+                selectedIsExtra
+                  ? "State reason for rejecting extra allowance"
+                  : "State reason for rejecting bonus"
+              }
+            />
           </Form.Item>
         </Form>
       </Modal>
