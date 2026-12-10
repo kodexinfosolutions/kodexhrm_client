@@ -29,6 +29,7 @@ const HolidayFestivalPage = lazy(() => import("../modules/hr/pages/HolidayFestiv
 const SalaryCalculationPage = lazy(() => import("../modules/hr/pages/SalaryCalculationPage"));
 const HrRulesSettingsPage = lazy(() => import("../modules/hr/pages/HrRulesSettingsPage"));
 const AttendanceRulesReportPage = lazy(() => import("../modules/hr/pages/AttendanceRulesReportPage"));
+const ExpenseManagementPage = lazy(() => import("../modules/hr/pages/ExpenseManagementPage"));
 
 import { getAdminSettings } from "../modules/settings/settings.service";
 import { hasPermission, PERMISSIONS, getCurrentUser } from "../utils/permissions";
@@ -158,6 +159,7 @@ const Dashboard = () => {
 
   const sidebarLinks = [
     { key: "hr-dashboard", label: "HR Dashboard", icon: "space_dashboard", permission: true },
+    { key: "hr-expenses", label: "Expense Management", icon: "receipt", permission: canHRPayroll },
     { key: "staff-management", label: "Staff Management", icon: "badge", permission: canStaffAccess },
     { key: "shift-management", label: "Shift Management", icon: "schedule", permission: canStaffAccess },
     {
@@ -321,6 +323,8 @@ const Dashboard = () => {
         return <HrRulesSettingsPage />;
       case "hr-increment":
         return <IncrementManagementPage />;
+      case "hr-expenses":
+        return <ExpenseManagementPage />;
       case "hr-salary-abstract":
         return <SalaryAbstractPage />;
       case "hr-essl":

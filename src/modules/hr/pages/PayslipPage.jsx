@@ -58,8 +58,10 @@ const PayslipPage = () => {
   const [regeneratingId, setRegeneratingId] = useState(null);
   const [confirmRecord, setConfirmRecord] = useState(null);
   const [adminSettings, setAdminSettings] = useState(null);
+  const [exportingBulkPdf, setExportingBulkPdf] = useState(false);
 
   const payslipRef = useRef(null);
+  const bulkExportRef = useRef(null);
 
   const fetchPayslipData = async () => {
     try {
@@ -267,76 +269,67 @@ const PayslipPage = () => {
     message.success("Payslip & Form 25B CSV exported");
   };
 
-  const handleExportListPDF = () => {
+  const handleExportListPDF = async () => {
     if (!payslips || payslips.length === 0) {
       message.warning("No payslip records to export");
       return;
     }
 
     try {
-      const doc = new jsPDF("l", "pt", "a4");
-      const title =
-        selectedType === "FORM_25B"
-          ? `Form 25B-cum-Payslip Summary (${selectedMonth})`
-          : `Monthly Employee Payslip Summary (${selectedMonth})`;
+      setExportingBulkPdf(true);
+      await new Promise((resolve) => setTimeout(resolve, 250));
 
-      doc.setFontSize(15);
-      doc.setFont("helvetica", "bold");
-      doc.text(
-        adminSettings?.schoolName || "TEXTILE MANUFACTURING MILLS PRIVATE LIMITED",
-        40,
-        36
+      const container = bulkExportRef.current;
+      if (!container) {
+        throw new Error("Bulk export container not ready");
+      }
+
+      const slipElements = container.querySelectorAll(".bulk-slip-page");
+      if (!slipElements.length) {
+        throw new Error("No slips rendered for export");
+      }
+
+      const pdf = new jsPDF("p", "mm", "a4");
+      const imgWidth = 210;
+      const pageHeight = 297;
+
+      for (let i = 0; i < slipElements.length; i++) {
+        const el = slipElements[i];
+        const canvas = await html2canvas(el, {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: "#ffffff",
+        });
+        const imgData = canvas.toDataURL("image/png");
+        const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+        if (i > 0) {
+          pdf.addPage();
+        }
+
+        let heightLeft = imgHeight;
+        let position = 0;
+
+        pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
+        heightLeft -= pageHeight;
+
+        while (heightLeft > 0) {
+          position = heightLeft - imgHeight;
+          pdf.addPage();
+          pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
+          heightLeft -= pageHeight;
+        }
+      }
+
+      pdf.save(
+        `${selectedType === "FORM_25B" ? "Form_25B_All_Slips" : "Employee_Payslips_All"}_${selectedMonth}.pdf`
       );
-      doc.setFontSize(11);
-      doc.setFont("helvetica", "normal");
-      doc.text(title, 40, 54);
-
-      autoTable(doc, {
-        startY: 68,
-        margin: { left: 30, right: 30 },
-        head: [
-          [
-            "Payslip No",
-            "Emp ID",
-            "Employee Name",
-            "Department",
-            "Basic+DA",
-            "HRA",
-            "Bonus",
-            "Extra All.",
-            "Gross Pay",
-            "Total Ded.",
-            "Net Pay",
-          ],
-        ],
-        body: payslips.map((r) => {
-          const p = r.payroll || {};
-          return [
-            r.payslipNumber || "-",
-            r.staff?.employeeId || "-",
-            r.staff?.name || "-",
-            r.staff?.department || "-",
-            `Rs. ${Number((p.basicSalary || 0) + (p.da || 0)).toLocaleString("en-IN")}`,
-            `Rs. ${Number(p.hra || 0).toLocaleString("en-IN")}`,
-            `Rs. ${getPayslipBonus(r).toLocaleString("en-IN")}`,
-            `Rs. ${getPayslipExtraAllowance(r).toLocaleString("en-IN")}`,
-            `Rs. ${Number(p.grossSalary || 0).toLocaleString("en-IN")}`,
-            `Rs. ${Number(p.totalDeductions || 0).toLocaleString("en-IN")}`,
-            `Rs. ${Number(p.netPayRounded || p.netSalary || 0).toLocaleString("en-IN")}`,
-          ];
-        }),
-        theme: "grid",
-        headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 8 },
-        styles: { fontSize: 8, cellPadding: 4 },
-      });
-
-      doc.save(
-        `${selectedType === "FORM_25B" ? "Form_25B_Summary" : "Payslip_Summary"}_${selectedMonth}.pdf`
-      );
-      message.success("PDF summary exported");
+      message.success(`Exported ${slipElements.length} ${selectedType === "FORM_25B" ? "Form 25B" : "Employee"} payslip(s) to PDF`);
     } catch (err) {
       console.error(err);
       message.error("Failed to export PDF");
+    } finally {
+      setExportingBulkPdf(false);
     }
   };
 
@@ -563,6 +556,513 @@ const PayslipPage = () => {
   const regularGross = Number(snapshot.grossPay || 0);
   const regularNetPay = Math.round(regularGross - regularTotalDeductions);
 
+  const renderSlipDocument = (slip) => {
+    if (!slip) return null;
+    const currentPayslip = slip;
+    const snapshot = slip.snapshot || {};
+    const isForm25B = slip.type === "FORM_25B";
+
+    return (
+      <>
+        {/* Header */}
+        <div style={{ textAlign: "center", borderBottom: "2px solid #000000", paddingBottom: 10, marginBottom: 12 }}>
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: "#000000", textTransform: "uppercase" }}>
+            {adminSettings?.schoolName || "TEXTILE MANUFACTURING MILLS PRIVATE LIMITED"}
+          </h2>
+          <div style={{ fontSize: 11, color: "#222222" }}>
+            {adminSettings?.address || "SF No. 124/2, Mill Road, Avinashi, Tirupur, Tamil Nadu - 641602"}
+          </div>
+          <div style={{ fontSize: 13, fontWeight: 800, marginTop: 6, color: "#000000" }}>
+            {isForm25B
+              ? "FORM 25B-CUM-PAYSLIP / ஊதிய இரசீது மற்றும் படிவம் 25B"
+              : "EMPLOYEE PAYSLIP / ஊழியர் ஊதிய இரசீது"}
+          </div>
+          <div style={{ fontSize: 11, color: "#333333" }}>
+            {isForm25B && "[Rule 103-B of Tamil Nadu Factories Rules, 1950] • "}
+            For the Month of: <strong>{currentPayslip.month}</strong>
+          </div>
+        </div>
+
+        {isForm25B ? (
+          /* CLIENT FORM 25B-CUM-PAYSLIP LAYOUT */
+          (() => {
+            const p = currentPayslip?.payroll || {};
+            const st = currentPayslip?.staff || {};
+            const emp = snapshot.employeeInfo || {};
+            const att = snapshot.attendanceDetails || {};
+            const payDed = snapshot.paymentAndDeductions || {};
+
+            const totalSalaryDays = Number(p.totalSalaryDays || att.totalSalaryDays || 30);
+            const attendedDays = Number(p.attendedDays ?? att.attendedDays ?? 0);
+            const leaveWithWages = Number(p.leaveWithWages ?? att.leaveWithWages ?? 0);
+            const holidays = Number(p.holidays ?? att.holidays ?? 0);
+            const paidDays = Number(p.paidDays ?? att.paidDays ?? totalSalaryDays);
+            const lopDays = Number(p.lopDays ?? att.lossOfPay ?? 0);
+            const ratio = totalSalaryDays > 0 ? paidDays / totalSalaryDays : 1;
+
+            const basic = Number(p.basicSalary || 0);
+            const da = Number(p.da || 0);
+            const hra = Number(p.hra || 0);
+            const conveyance = Number(p.conveyanceAllowance || 0);
+            const eb = parseEarningsBreakdown(p.earningsBreakdown);
+            const extraAll = Number(eb?.EXTRA_ALLOWANCE || 0);
+            const others = Number(p.foodAllowance || 0) + Number(p.medicalAllowance || 0) + Math.max(0, Number(p.otherAllowances || 0) - extraAll);
+            const attnBonus = Number(p.attendanceBonus || 0);
+            const bonus = Number(p.approvedBonus || 0);
+            const otAmt = Number(p.overtimeAmount || 0);
+            const busFare = Number(p.busFareAllowance || 0);
+            const grossFixtures = basic + da + hra + conveyance + others + attnBonus + bonus + extraAll;
+            const earnedGross = Math.round(grossFixtures * ratio);
+
+            const pf = Number(p.pfDeduction || 0);
+            const esi = Number(p.esiDeduction || 0);
+            const transport = Number(p.transportDeduction || 0);
+            const lunch = Number(p.lunchDeduction || 0);
+            const advance = Number(p.advanceDeduction || 0);
+            const lwf = 0;
+            const tdsPt = Number(p.tdsDeduction || 0) + Number(p.ptDeduction || 0) + Number(p.otherDeductions || 0);
+            const totalDed = Number(p.totalDeductions ?? form25BTotalDeductions ?? 0);
+            const netPay = Number(p.netPayRounded || p.netSalary || form25BNetPay || 0);
+
+            const c = {
+              border: "1px solid #334155",
+              padding: "3px 6px",
+              fontSize: 11,
+              verticalAlign: "middle",
+            };
+            const shaded = { ...c, background: "#e2e8f0", fontWeight: 700 };
+            const num = { ...c, textAlign: "right", fontWeight: 600 };
+
+            return (
+              <div style={{ marginTop: 4 }}>
+                <div
+                  style={{
+                    background: "#cbd5e1",
+                    border: "1px solid #334155",
+                    borderBottom: "none",
+                    textAlign: "center",
+                    padding: "4px 8px",
+                    fontSize: 11,
+                  }}
+                >
+                  <div style={{ fontWeight: 800, fontSize: 12 }}>
+                    Form 25B-Cum-PaySlip for the month of {dayjs(currentPayslip.month).format("MMMM - YYYY")}
+                  </div>
+                  <div>(Prescribed Under Rule 103-B of the Factories Rules 1956)</div>
+                </div>
+                <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+                  <colgroup>
+                    <col style={{ width: "26%" }} />
+                    <col style={{ width: "12%" }} />
+                    <col style={{ width: "12%" }} />
+                    <col style={{ width: "36%" }} />
+                    <col style={{ width: "14%" }} />
+                  </colgroup>
+                  <tbody>
+                    <tr>
+                      <td style={c}><strong>Reg.No / பதிவு எண்.</strong></td>
+                      <td style={{ ...c, textAlign: "center", fontWeight: 700 }} colSpan={2}>
+                        {emp.registrationNumber || st.registrationNumber || "-"}
+                      </td>
+                      <td style={c}><strong>Uan Number /</strong> {emp.uanNumber || "-"}</td>
+                      <td style={c}><strong>ESI No /</strong> {emp.esiNumber || "-"}</td>
+                    </tr>
+                    <tr>
+                      <td style={c}><strong>Emp.No / பணியாளர் எண்</strong></td>
+                      <td style={{ ...c, textAlign: "center", fontWeight: 700 }} colSpan={2}>
+                        {emp.employeeNumber || st.employeeId || "-"}
+                      </td>
+                      <td style={c}>Total Salary Days / மொத்த சம்பள நாட்கள்</td>
+                      <td style={num}>{totalSalaryDays}</td>
+                    </tr>
+                    <tr>
+                      <td style={c}><strong>Employee Name / தொழிலாளியின்பெயர்</strong></td>
+                      <td style={{ ...c, textAlign: "center", fontWeight: 700 }} colSpan={2}>
+                        {emp.employeeName || st.name || "-"}
+                      </td>
+                      <td style={c}>Attended Days / பணிக்கு வந்த நாட்கள்</td>
+                      <td style={num}>{attendedDays}</td>
+                    </tr>
+                    <tr>
+                      <td style={c}><strong>Department / துறை</strong></td>
+                      <td style={{ ...c, textAlign: "center" }} colSpan={2}>
+                        {emp.department || st.department || "-"}
+                      </td>
+                      <td style={c}>Leave With Wages / சம்பளமுடன் விடுப்பு</td>
+                      <td style={num}>{leaveWithWages}</td>
+                    </tr>
+                    <tr>
+                      <td style={c}><strong>Designation / பதவி</strong></td>
+                      <td style={{ ...c, textAlign: "center" }} colSpan={2}>
+                        {emp.designation || st.designation || "-"}
+                      </td>
+                      <td style={c}>Holidays / விடுமுறை நாட்கள்</td>
+                      <td style={num}>{holidays}</td>
+                    </tr>
+                    <tr>
+                      <td style={c}><strong>Date Of Joining / பணியில் சேர்ந்த தேதி</strong></td>
+                      <td style={{ ...c, textAlign: "center" }} colSpan={2}>
+                        {emp.dateOfJoining || "-"}
+                      </td>
+                      <td style={c}>Paid Days / சம்பளம் பெற்ற நாட்கள்</td>
+                      <td style={num}>{paidDays}</td>
+                    </tr>
+                    <tr>
+                      <td style={c}><strong>Account Number / வங்கி கணக்கு எண்.</strong></td>
+                      <td style={{ ...c, textAlign: "center" }} colSpan={2}>
+                        {emp.accountNumber || st.bankAccountNo || "-"}
+                      </td>
+                      <td style={c}>Loss of Pay / சம்பளமில்லா நாட்கள்</td>
+                      <td style={num}>{lopDays}</td>
+                    </tr>
+                    <tr>
+                      <td style={c}><strong>Bank Name / வங்கிபெயர்</strong></td>
+                      <td style={{ ...c, textAlign: "center" }} colSpan={2}>
+                        {emp.bankName || st.bankName || "-"}
+                      </td>
+                      <td style={c}>Date of Payment / சம்பளம் வழங்கும் நாள்</td>
+                      <td style={num}>{payDed.dateOfPayment || "-"}</td>
+                    </tr>
+                    <tr>
+                      <td style={{ ...shaded, textAlign: "center" }}>Salary Details</td>
+                      <td style={{ ...shaded, textAlign: "center" }}>Fixtures</td>
+                      <td style={{ ...shaded, textAlign: "center" }}>Earnings</td>
+                      <td style={c}><strong>Pay Mode</strong></td>
+                      <td style={{ ...c, textAlign: "center", fontWeight: 700 }}>{payDed.payMode || p.paymentMode || "BANK"}</td>
+                    </tr>
+                    <tr>
+                      <td style={c}>Basic / அடிப்படை சம்பளம்</td>
+                      <td style={num}>{basic.toLocaleString("en-IN")}</td>
+                      <td style={num}>{Math.round(basic * ratio).toLocaleString("en-IN")}</td>
+                      <td style={c}>Provident Fund / வருங்கால வைப்பு நிதி</td>
+                      <td style={num}>{pf.toLocaleString("en-IN")}</td>
+                    </tr>
+                    <tr>
+                      <td style={c}>Dearness Allowance / பஞ்சபடி</td>
+                      <td style={num}>{da.toLocaleString("en-IN")}</td>
+                      <td style={num}>{Math.round(da * ratio).toLocaleString("en-IN")}</td>
+                      <td style={c}>ESI / பணியாளர் காப்பீடு</td>
+                      <td style={num}>{esi.toLocaleString("en-IN")}</td>
+                    </tr>
+                    <tr>
+                      <td style={c}>HRA / வாடகைப்படி</td>
+                      <td style={num}>{hra.toLocaleString("en-IN")}</td>
+                      <td style={num}>{Math.round(hra * ratio).toLocaleString("en-IN")}</td>
+                      <td style={c}>Transport / போக்குவரத்துப்படி</td>
+                      <td style={num}>{transport.toLocaleString("en-IN")}</td>
+                    </tr>
+                    <tr>
+                      <td style={c}>Conveyance / பயணப்படி</td>
+                      <td style={num}>{conveyance.toLocaleString("en-IN")}</td>
+                      <td style={num}>{Math.round(conveyance * ratio).toLocaleString("en-IN")}</td>
+                      <td style={c}>Lunch / உணவகம்</td>
+                      <td style={num}>{lunch.toLocaleString("en-IN")}</td>
+                    </tr>
+                    <tr>
+                      <td style={c}>Others / நிலுவைத்தொகை</td>
+                      <td style={num}>{others.toLocaleString("en-IN")}</td>
+                      <td style={num}>{Math.round(others * ratio).toLocaleString("en-IN")}</td>
+                      <td style={c}>Advance / முன்பணம்</td>
+                      <td style={num}>{advance.toLocaleString("en-IN")}</td>
+                    </tr>
+                    <tr>
+                      <td style={c}>Attendance Bonus / வருகை பதிவு ஊக்கத்தொகை</td>
+                      <td style={num}>{attnBonus.toLocaleString("en-IN")}</td>
+                      <td style={num}>{Math.round(attnBonus * ratio).toLocaleString("en-IN")}</td>
+                      <td style={c}>LWF / தொழிலாளர் நல நிதி</td>
+                      <td style={num}>{lwf}</td>
+                    </tr>
+                    <tr>
+                      <td style={c}>Bonus &amp; Extra Allowance / போனஸ் &amp; கூடுதல் படி</td>
+                      <td style={num}>{(bonus + extraAll).toLocaleString("en-IN")}</td>
+                      <td style={num}>{(bonus + extraAll).toLocaleString("en-IN")}</td>
+                      <td style={c}>TDS / Professional Tax</td>
+                      <td style={num}>{tdsPt.toLocaleString("en-IN")}</td>
+                    </tr>
+                    <tr>
+                      <td style={c}>OT Hrs &amp; Amount / மிகை நேரம் மற்றும் தொகை</td>
+                      <td style={num}>{p.overtimeHours || 0}</td>
+                      <td style={num}>{otAmt.toLocaleString("en-IN")}</td>
+                      <td style={shaded}>Total Deductions / மொத்தம் பிடித்தம்</td>
+                      <td style={{ ...shaded, textAlign: "right" }}>{totalDed.toLocaleString("en-IN")}</td>
+                    </tr>
+                    <tr>
+                      <td style={shaded}>Gross Pay / மொத்த சம்பளம்</td>
+                      <td style={{ ...shaded, textAlign: "right" }}>{grossFixtures.toLocaleString("en-IN")}</td>
+                      <td style={{ ...shaded, textAlign: "right" }}>{earnedGross.toLocaleString("en-IN")}</td>
+                      <td style={{ ...c, textAlign: "center", verticalAlign: "bottom", fontWeight: 700 }} colSpan={2} rowSpan={4}>
+                        Signature of the Manager / மேலாளர் கையொப்பம்
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={c}><strong>Net Pay(Rounded Off) / நிகர சம்பளம்</strong></td>
+                      <td style={{ ...num, textAlign: "center", fontWeight: 800 }} colSpan={2}>{netPay.toLocaleString("en-IN")}</td>
+                    </tr>
+                    <tr>
+                      <td style={c}><strong>TRAVEL / BUS FARE</strong></td>
+                      <td style={{ ...num, textAlign: "center" }} colSpan={2}>{busFare.toLocaleString("en-IN")}</td>
+                    </tr>
+                    <tr>
+                      <td style={shaded}>Net Pay(Rounded Off) / நிகர சம்பளம்</td>
+                      <td style={{ ...shaded, textAlign: "center", fontSize: 13 }} colSpan={2}>₹{netPay.toLocaleString("en-IN")}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()
+        ) : (
+          /* CLIENT BILINGUAL EMPLOYEE PAYSLIP LAYOUT */
+          (() => {
+            const p = currentPayslip?.payroll || {};
+            const st = currentPayslip?.staff || {};
+            const emp = snapshot.employeeDetails || {};
+            const att = snapshot.attendance || {};
+            const calcDays = Number(p.totalSalaryDays || att.attendanceCalculationDays || 30);
+            const presentDays = Number(p.attendedDays ?? att.presentDays ?? 0);
+            const leaveWages = Number(p.leaveWithWages ?? att.leaveWithWages ?? 0);
+            const elLeave = Number(att.elLeave ?? p.leaveWithWages ?? 0);
+            const paidDays = Number(p.paidDays ?? att.totalPaidDays ?? calcDays);
+            const lopDays = Number(p.lopDays ?? att.lopDays ?? 0);
+            const ratio = calcDays > 0 ? paidDays / calcDays : 1;
+
+            const basicDa = Number(p.basicSalary || 0) + Number(p.da || 0);
+            const hra = Number(p.hra || 0);
+            const medical = Number(p.medicalAllowance || 0);
+            const conveyance = Number(p.conveyanceAllowance || 0);
+            const eb = parseEarningsBreakdown(p.earningsBreakdown);
+            const extraAll = Number(eb?.EXTRA_ALLOWANCE || 0);
+            const others = Number(p.foodAllowance || 0) + Math.max(0, Number(p.otherAllowances || 0) - extraAll);
+            const attnBonus = Number(p.attendanceBonus || 0);
+            const bonus = Number(p.approvedBonus || 0);
+            const otAmt = Number(p.overtimeAmount || 0);
+            const busFare = Number(p.busFareAllowance || 0);
+            const grossBase = basicDa + hra + medical + conveyance + others + attnBonus + bonus + extraAll;
+            const earnedGross = Math.round(grossBase * ratio);
+
+            const pf = Number(p.pfDeduction || 0);
+            const esi = Number(p.esiDeduction || 0);
+            const loan = Number(p.loanEMIDeduction || 0);
+            const otherDed =
+              Number(p.otherDeductions || 0) +
+              Number(p.tdsDeduction || 0) +
+              Number(p.ptDeduction || 0) +
+              Number(p.transportDeduction || 0) +
+              Number(p.lunchDeduction || 0);
+            const adv = Number(p.advanceDeduction || 0);
+            const totalDed = Number(p.totalDeductions ?? regularTotalDeductions ?? 0);
+            const bankCredit = Number(p.netPayRounded || p.netSalary || regularNetPay || 0);
+
+            const cellStyle = {
+              border: "1px solid #334155",
+              padding: "4px 6px",
+              fontSize: 11,
+              verticalAlign: "middle",
+            };
+            const shadedCell = { ...cellStyle, background: "#e2e8f0", fontWeight: 700 };
+            const numCell = { ...cellStyle, textAlign: "right", fontWeight: 600 };
+
+            return (
+              <div style={{ marginTop: 4 }}>
+                <div
+                  style={{
+                    background: "#cbd5e1",
+                    border: "1px solid #334155",
+                    borderBottom: "none",
+                    textAlign: "center",
+                    padding: "4px 8px",
+                    fontWeight: 800,
+                    fontSize: 12,
+                  }}
+                >
+                  PAY SLIP &nbsp; சம்பள சீட்டு &nbsp; {dayjs(currentPayslip.month).format("MMM-YYYY").toUpperCase()}
+                </div>
+                <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+                  <colgroup>
+                    <col style={{ width: "16%" }} />
+                    <col style={{ width: "18%" }} />
+                    <col style={{ width: "14%" }} />
+                    <col style={{ width: "14%" }} />
+                    <col style={{ width: "15%" }} />
+                    <col style={{ width: "15%" }} />
+                    <col style={{ width: "8%" }} />
+                  </colgroup>
+                  <tbody>
+                    <tr>
+                      <td style={cellStyle}><strong>ID NUMBER</strong></td>
+                      <td style={cellStyle}>பணியாளர் எண்</td>
+                      <td style={{ ...cellStyle, textAlign: "center", fontWeight: 700 }} colSpan={2}>
+                        {emp.employeeId || st.employeeId || "-"}
+                      </td>
+                      <td style={shadedCell}>ATTENDANCE DETAILS</td>
+                      <td style={shadedCell} colSpan={2}>வருகை விவரங்கள்</td>
+                    </tr>
+                    <tr>
+                      <td style={cellStyle}><strong>Employee Name</strong></td>
+                      <td style={cellStyle}>பணியாளர் பெயர்</td>
+                      <td style={{ ...cellStyle, textAlign: "center", fontWeight: 700 }} colSpan={2}>
+                        {emp.employeeName || st.name || "-"}
+                      </td>
+                      <td style={cellStyle}><strong>CALCULATION DAYS</strong></td>
+                      <td style={cellStyle}>கணக்கிடும் நாட்கள்</td>
+                      <td style={numCell}>{calcDays}</td>
+                    </tr>
+                    <tr>
+                      <td style={cellStyle}><strong>Department / Designation</strong></td>
+                      <td style={cellStyle}>துறை / பதவி</td>
+                      <td style={{ ...cellStyle, textAlign: "center", fontWeight: 600 }}>
+                        {emp.department || st.department || "-"}
+                      </td>
+                      <td style={{ ...cellStyle, textAlign: "center", fontWeight: 600 }}>
+                        {emp.designation || st.designation || "-"}
+                      </td>
+                      <td style={cellStyle}><strong>PRESENT DAYS</strong></td>
+                      <td style={cellStyle}>வருகை நாட்கள்</td>
+                      <td style={numCell}>{presentDays}</td>
+                    </tr>
+                    <tr>
+                      <td style={cellStyle}><strong>UAN / ESI NO</strong></td>
+                      <td style={cellStyle}></td>
+                      <td style={{ ...cellStyle, textAlign: "center" }}>{emp.uanNumber || "-"}</td>
+                      <td style={{ ...cellStyle, textAlign: "center" }}>{emp.esiNumber || "-"}</td>
+                      <td style={cellStyle}><strong>LEAVE WITH WAGES</strong></td>
+                      <td style={cellStyle}>சம்பளத்துடன் கூடிய விடுப்பு</td>
+                      <td style={numCell}>{leaveWages}</td>
+                    </tr>
+                    <tr>
+                      <td style={cellStyle}><strong>Account Holder Name / BANK</strong></td>
+                      <td style={cellStyle}>கணக்கு வைத்திருப்பவரின்</td>
+                      <td style={{ ...cellStyle, textAlign: "center" }}>{emp.employeeName || st.name || "-"}</td>
+                      <td style={{ ...cellStyle, textAlign: "center" }}>{emp.bankName || st.bankName || "-"}</td>
+                      <td style={cellStyle}><strong>EL LEAVE</strong></td>
+                      <td style={cellStyle}>இ.எல்.விடுப்பு</td>
+                      <td style={numCell}>{elLeave}</td>
+                    </tr>
+                    <tr>
+                      <td style={cellStyle}><strong>Account Number / Branch</strong></td>
+                      <td style={cellStyle}>கணக்கு எண் / கிளை</td>
+                      <td style={{ ...cellStyle, textAlign: "center" }}>{emp.accountNumber || st.bankAccountNo || "-"}</td>
+                      <td style={{ ...cellStyle, textAlign: "center" }}>{st.bankBranch || emp.ifscCode || "-"}</td>
+                      <td style={cellStyle}><strong>TOTAL DAYS</strong></td>
+                      <td style={cellStyle}>மொத்த நாட்கள்</td>
+                      <td style={numCell}>{paidDays}</td>
+                    </tr>
+                    <tr>
+                      <td style={cellStyle}><strong>Pay Mode</strong></td>
+                      <td style={cellStyle}>சம்பள முறை ({p.paymentMode || st.paymentMode || "BT"})</td>
+                      <td style={{ ...shadedCell, textAlign: "center" }}>GROSS (சம்பளம்)</td>
+                      <td style={{ ...shadedCell, textAlign: "center" }}>EARNED (சம்பாதித்தது)</td>
+                      <td style={cellStyle}><strong>LOSS OF PAY</strong></td>
+                      <td style={cellStyle}>விடுப்பு நாட்கள்</td>
+                      <td style={numCell}>{lopDays}</td>
+                    </tr>
+                    <tr>
+                      <td style={cellStyle}><strong>Basic+Da</strong></td>
+                      <td style={cellStyle}>அடிப்படைசம்பளம் மற்றும் பஞ்சப்படி</td>
+                      <td style={numCell}>{basicDa.toLocaleString("en-IN")}</td>
+                      <td style={numCell}>{Math.round(basicDa * ratio).toLocaleString("en-IN")}</td>
+                      <td style={cellStyle}><strong>LINE</strong></td>
+                      <td style={{ ...cellStyle, textAlign: "center", fontWeight: 700 }} colSpan={2}>
+                        {emp.department || st.department || "-"}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={cellStyle}><strong>HRA</strong></td>
+                      <td style={cellStyle}>வாடகைப்படி</td>
+                      <td style={numCell}>{hra.toLocaleString("en-IN")}</td>
+                      <td style={numCell}>{Math.round(hra * ratio).toLocaleString("en-IN")}</td>
+                      <td style={shadedCell}>DEDUCTIONS</td>
+                      <td style={shadedCell} colSpan={2}>பிடித்தம்</td>
+                    </tr>
+                    <tr>
+                      <td style={cellStyle}><strong>MEDICAL</strong></td>
+                      <td style={cellStyle}>மெடிக்கல்</td>
+                      <td style={numCell}>{medical.toLocaleString("en-IN")}</td>
+                      <td style={numCell}>{Math.round(medical * ratio).toLocaleString("en-IN")}</td>
+                      <td style={cellStyle}><strong>PROVIDENT FUND</strong></td>
+                      <td style={cellStyle}>வருங்கால வைப்பு நிதி</td>
+                      <td style={numCell}>{pf.toLocaleString("en-IN")}</td>
+                    </tr>
+                    <tr>
+                      <td style={cellStyle}><strong>Conveyance</strong></td>
+                      <td style={cellStyle}>பயணப்படி</td>
+                      <td style={numCell}>{conveyance.toLocaleString("en-IN")}</td>
+                      <td style={numCell}>{Math.round(conveyance * ratio).toLocaleString("en-IN")}</td>
+                      <td style={cellStyle}><strong>ESI</strong></td>
+                      <td style={cellStyle}>காப்பீடு</td>
+                      <td style={numCell}>{esi.toLocaleString("en-IN")}</td>
+                    </tr>
+                    <tr>
+                      <td style={cellStyle}><strong>Others</strong></td>
+                      <td style={cellStyle}>நிலுவைத்தொகை</td>
+                      <td style={numCell}>{others.toLocaleString("en-IN")}</td>
+                      <td style={numCell}>{Math.round(others * ratio).toLocaleString("en-IN")}</td>
+                      <td style={cellStyle}><strong>LOAN</strong></td>
+                      <td style={cellStyle}>கடனுதவி</td>
+                      <td style={numCell}>{loan.toLocaleString("en-IN")}</td>
+                    </tr>
+                    <tr>
+                      <td style={cellStyle}><strong>Attendance Bonus</strong></td>
+                      <td style={cellStyle}>வருகைப்பதிவு ஊக்கத் தொகை</td>
+                      <td style={numCell}>{attnBonus.toLocaleString("en-IN")}</td>
+                      <td style={numCell}>{Math.round(attnBonus * ratio).toLocaleString("en-IN")}</td>
+                      <td style={cellStyle}><strong>OTHER DEDUCTION / TDS</strong></td>
+                      <td style={cellStyle}>இதர பிடித்தம் - வரிபடி</td>
+                      <td style={numCell}>{otherDed.toLocaleString("en-IN")}</td>
+                    </tr>
+                    <tr>
+                      <td style={cellStyle}><strong>Bonus / Extra Allowance</strong></td>
+                      <td style={cellStyle}>போனஸ் / கூடுதல் படி</td>
+                      <td style={numCell}>{(bonus + extraAll).toLocaleString("en-IN")}</td>
+                      <td style={numCell}>{(bonus + extraAll).toLocaleString("en-IN")}</td>
+                      <td style={cellStyle}><strong>ADVANCE</strong></td>
+                      <td style={cellStyle}>முன்பணம்</td>
+                      <td style={numCell}>{adv.toLocaleString("en-IN")}</td>
+                    </tr>
+                    <tr>
+                      <td style={shadedCell}>Gross Pay</td>
+                      <td style={shadedCell}>மொத்த சம்பளம்</td>
+                      <td style={{ ...shadedCell, textAlign: "right" }}>{grossBase.toLocaleString("en-IN")}</td>
+                      <td style={{ ...shadedCell, textAlign: "right" }}>{earnedGross.toLocaleString("en-IN")}</td>
+                      <td style={shadedCell}>TOTAL DEDUCTION</td>
+                      <td style={shadedCell}>மொத்த பிடித்தம்</td>
+                      <td style={{ ...shadedCell, textAlign: "right" }}>{totalDed.toLocaleString("en-IN")}</td>
+                    </tr>
+                    <tr>
+                      <td style={cellStyle}><strong>OT AMOUNT</strong></td>
+                      <td style={cellStyle}>கூடுதல் நேர தொகை</td>
+                      <td style={{ ...numCell, textAlign: "center" }} colSpan={2}>{otAmt.toLocaleString("en-IN")}</td>
+                      <td style={{ ...cellStyle, textAlign: "center", verticalAlign: "bottom", fontWeight: 700 }} colSpan={3} rowSpan={4}>
+                        SIGNATURE OF THE MANAGER / மேலாளர் கையொப்பம்
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={cellStyle}><strong>BUS FARE</strong></td>
+                      <td style={cellStyle}>பயணப்படி</td>
+                      <td style={{ ...numCell, textAlign: "center" }} colSpan={2}>{busFare.toLocaleString("en-IN")}</td>
+                    </tr>
+                    <tr>
+                      <td style={cellStyle}><strong>TOTAL DEDUCTION</strong></td>
+                      <td style={cellStyle}>மொத்த பிடித்தம்</td>
+                      <td style={{ ...numCell, textAlign: "center" }} colSpan={2}>{totalDed.toLocaleString("en-IN")}</td>
+                    </tr>
+                    <tr>
+                      <td style={shadedCell}>BANK CREDIT AMOUNT</td>
+                      <td style={shadedCell}>வங்கியில் செலுத்தப்பட்ட ஊதியம்</td>
+                      <td style={{ ...shadedCell, textAlign: "center", fontSize: 13 }} colSpan={2}>
+                        ₹{bankCredit.toLocaleString("en-IN")}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()
+        )}
+      </>
+    );
+  };
+
   return (
     <div style={{ padding: 24, maxWidth: 1400, margin: "0 auto" }}>
       {/* Header */}
@@ -589,6 +1089,7 @@ const PayslipPage = () => {
             type="primary"
             icon={<FilePdfOutlined />}
             onClick={handleExportListPDF}
+            loading={exportingBulkPdf}
             disabled={payslips.length === 0}
             size="large"
             style={{ borderRadius: 10 }}
@@ -838,374 +1339,517 @@ const PayslipPage = () => {
             </div>
 
             {isForm25B ? (
-              /* FORM 25B LAYOUT */
-              <>
-                {/* Employee Details Grid */}
-                <div style={{ border: "1px solid #94a3b8", marginBottom: 12, borderRadius: 4, overflow: "hidden" }}>
-                  <div style={{ background: "#f1f5f9", padding: "4px 8px", fontWeight: 700, fontSize: 11, borderBottom: "1px solid #94a3b8" }}>
-                    பணியாளர் விபரம் / EMPLOYEE INFORMATION
-                  </div>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
-                    <tbody>
-                      <tr>
-                        <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0", borderBottom: "1px solid #e2e8f0", width: "25%", fontWeight: 600 }}>
-                          பதிவு எண் / Reg. No.:
-                        </td>
-                        <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0", borderBottom: "1px solid #e2e8f0", width: "25%" }}>
-                          <strong>{snapshot.employeeInfo?.registrationNumber || "-"}</strong>
-                        </td>
-                        <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0", borderBottom: "1px solid #e2e8f0", width: "25%", fontWeight: 600 }}>
-                          பணியாளர் எண் / Emp No.:
-                        </td>
-                        <td style={{ padding: "4px 8px", borderBottom: "1px solid #e2e8f0", width: "25%" }}>
-                          <strong>{snapshot.employeeInfo?.employeeNumber || "-"}</strong>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0", borderBottom: "1px solid #e2e8f0", fontWeight: 600 }}>
-                          பணியாளர் பெயர் / Name:
-                        </td>
-                        <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0", borderBottom: "1px solid #e2e8f0" }}>
-                          <strong>{snapshot.employeeInfo?.employeeName || "-"}</strong>
-                        </td>
-                        <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0", borderBottom: "1px solid #e2e8f0", fontWeight: 600 }}>
-                          சேர்ந்த நாள் / Joining Date:
-                        </td>
-                        <td style={{ padding: "4px 8px", borderBottom: "1px solid #e2e8f0" }}>
-                          {snapshot.employeeInfo?.dateOfJoining || "-"}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0", borderBottom: "1px solid #e2e8f0", fontWeight: 600 }}>
-                          துறை / Department:
-                        </td>
-                        <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0", borderBottom: "1px solid #e2e8f0" }}>
-                          {snapshot.employeeInfo?.department || "-"}
-                        </td>
-                        <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0", borderBottom: "1px solid #e2e8f0", fontWeight: 600 }}>
-                          பதவி / Designation:
-                        </td>
-                        <td style={{ padding: "4px 8px", borderBottom: "1px solid #e2e8f0" }}>
-                          {snapshot.employeeInfo?.designation || "-"}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0", borderBottom: "1px solid #e2e8f0", fontWeight: 600 }}>
-                          UAN எண் / UAN No.:
-                        </td>
-                        <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0", borderBottom: "1px solid #e2e8f0" }}>
-                          {snapshot.employeeInfo?.uanNumber || "-"}
-                        </td>
-                        <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0", borderBottom: "1px solid #e2e8f0", fontWeight: 600 }}>
-                          ESI எண் / ESI No.:
-                        </td>
-                        <td style={{ padding: "4px 8px", borderBottom: "1px solid #e2e8f0" }}>
-                          {snapshot.employeeInfo?.esiNumber || "-"}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0", fontWeight: 600 }}>
-                          வங்கி பெயர் / Bank:
-                        </td>
-                        <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0" }}>
-                          {snapshot.employeeInfo?.bankName || "-"}
-                        </td>
-                        <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0", fontWeight: 600 }}>
-                          கணக்கு எண் / A/C No.:
-                        </td>
-                        <td style={{ padding: "4px 8px" }}>
-                          {snapshot.employeeInfo?.accountNumber || "-"}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+              /* CLIENT FORM 25B-CUM-PAYSLIP LAYOUT */
+              (() => {
+                const p = currentPayslip?.payroll || {};
+                const st = currentPayslip?.staff || {};
+                const emp = snapshot.employeeInfo || {};
+                const att = snapshot.attendanceDetails || {};
+                const payDed = snapshot.paymentAndDeductions || {};
 
-                {/* Attendance Summary */}
-                <div style={{ border: "1px solid #94a3b8", marginBottom: 12, borderRadius: 4, overflow: "hidden" }}>
-                  <div style={{ background: "#f1f5f9", padding: "4px 8px", fontWeight: 700, fontSize: 11, borderBottom: "1px solid #94a3b8" }}>
-                    வருகை விபரம் / ATTENDANCE DETAILS
-                  </div>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11, textAlign: "center" }}>
-                    <thead>
-                      <tr style={{ background: "#f8fafc", borderBottom: "1px solid #cbd5e1" }}>
-                        <th style={{ padding: 4, borderRight: "1px solid #cbd5e1" }}>மொத்த நாட்கள்<br />Total Days</th>
-                        <th style={{ padding: 4, borderRight: "1px solid #cbd5e1" }}>வேலை நாட்கள்<br />Attended</th>
-                        <th style={{ padding: 4, borderRight: "1px solid #cbd5e1" }}>விடுப்பு (EL)<br />Leave Wages</th>
-                        <th style={{ padding: 4, borderRight: "1px solid #cbd5e1" }}>விடுமுறை<br />Holidays</th>
-                        <th style={{ padding: 4, borderRight: "1px solid #cbd5e1" }}>ஊதிய நாட்கள்<br />Paid Days</th>
-                        <th style={{ padding: 4, borderRight: "1px solid #cbd5e1" }}>ஊதியமில்லா<br />LOP Days</th>
-                        <th style={{ padding: 4 }}>கூடுதல் நேரம்<br />OT Hours</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td style={{ padding: 6, borderRight: "1px solid #cbd5e1", fontWeight: 700 }}>
-                          {snapshot.attendanceDetails?.totalSalaryDays || 30}
-                        </td>
-                        <td style={{ padding: 6, borderRight: "1px solid #cbd5e1" }}>
-                          {snapshot.attendanceDetails?.attendedDays || 0}
-                        </td>
-                        <td style={{ padding: 6, borderRight: "1px solid #cbd5e1" }}>
-                          {snapshot.attendanceDetails?.leaveWithWages || 0}
-                        </td>
-                        <td style={{ padding: 6, borderRight: "1px solid #cbd5e1" }}>
-                          {snapshot.attendanceDetails?.holidays || 0}
-                        </td>
-                        <td style={{ padding: 6, borderRight: "1px solid #000000", color: "#000000", fontWeight: 800 }}>
-                          {snapshot.attendanceDetails?.paidDays || 0}
-                        </td>
-                        <td style={{ padding: 6, borderRight: "1px solid #000000", color: "#000000", fontWeight: 700 }}>
-                          {snapshot.attendanceDetails?.lossOfPay || 0}
-                        </td>
-                        <td style={{ padding: 6, fontWeight: 700 }}>
-                          {snapshot.attendanceDetails?.overtimeHours || 0} hrs
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                const totalSalaryDays = Number(p.totalSalaryDays || att.totalSalaryDays || 30);
+                const attendedDays = Number(p.attendedDays ?? att.attendedDays ?? 0);
+                const leaveWithWages = Number(p.leaveWithWages ?? att.leaveWithWages ?? 0);
+                const holidays = Number(p.holidays ?? att.holidays ?? 0);
+                const paidDays = Number(p.paidDays ?? att.paidDays ?? totalSalaryDays);
+                const lopDays = Number(p.lopDays ?? att.lossOfPay ?? 0);
+                const ratio = totalSalaryDays > 0 ? paidDays / totalSalaryDays : 1;
 
-                {/* Earnings & Deductions Table */}
-                <div style={{ border: "1px solid #94a3b8", marginBottom: 12, borderRadius: 4, overflow: "hidden" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
-                    <thead>
-                      <tr style={{ background: "#f1f5f9", borderBottom: "1px solid #94a3b8" }}>
-                        <th style={{ width: "35%", padding: "6px 8px", textAlign: "left", borderRight: "1px solid #94a3b8" }}>
-                          வருமானம் / EARNINGS
-                        </th>
-                        <th style={{ width: "15%", padding: "6px 8px", textAlign: "right", borderRight: "1px solid #94a3b8" }}>
-                          தொகை (₹)
-                        </th>
-                        <th style={{ width: "35%", padding: "6px 8px", textAlign: "left", borderRight: "1px solid #94a3b8" }}>
-                          பிடித்தங்கள் / DEDUCTIONS
-                        </th>
-                        <th style={{ width: "15%", padding: "6px 8px", textAlign: "right" }}>
-                          தொகை (₹)
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {Array.from({
-                        length: Math.max(
-                          form25BEarnings.length,
-                          form25BDeductions.length
-                        ),
-                      }).map((_, i) => {
-                        const earning = form25BEarnings[i];
-                        const deduction = form25BDeductions[i];
-                        return (
-                          <tr key={i} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                            <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0" }}>
-                              {earning ? earning.label : ""}
-                            </td>
-                            <td style={{ padding: "4px 8px", textAlign: "right", borderRight: "1px solid #94a3b8" }}>
-                              {earning ? Number(earning.amount || 0).toLocaleString("en-IN") : ""}
-                            </td>
-                            <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0" }}>
-                              {deduction ? deduction.label : ""}
-                            </td>
-                            <td style={{ padding: "4px 8px", textAlign: "right" }}>
-                              {deduction ? Number(deduction.amount || 0).toLocaleString("en-IN") : ""}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                      {/* Totals Row */}
-                      <tr style={{ background: "#f3f4f6", borderTop: "2px solid #000000", fontWeight: 800 }}>
-                        <td style={{ padding: "6px 8px", borderRight: "1px solid #000000" }}>
-                          மொத்த வருமானம் / GROSS PAY
-                        </td>
-                        <td style={{ padding: "6px 8px", textAlign: "right", borderRight: "1px solid #000000", color: "#000000" }}>
-                          ₹{form25BGross.toLocaleString("en-IN")}
-                        </td>
-                        <td style={{ padding: "6px 8px", borderRight: "1px solid #000000" }}>
-                          மொத்த பிடித்தம் / TOTAL DEDUCTION
-                        </td>
-                        <td style={{ padding: "6px 8px", textAlign: "right", color: "#000000" }}>
-                          ₹{form25BTotalDeductions.toLocaleString("en-IN")}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                const basic = Number(p.basicSalary || 0);
+                const da = Number(p.da || 0);
+                const hra = Number(p.hra || 0);
+                const conveyance = Number(p.conveyanceAllowance || 0);
+                const extraAll = Number(p.earningsBreakdown?.EXTRA_ALLOWANCE || 0);
+                const others = Number(p.foodAllowance || 0) + Number(p.medicalAllowance || 0) + Math.max(0, Number(p.otherAllowances || 0) - extraAll);
+                const attnBonus = Number(p.attendanceBonus || 0);
+                const bonus = Number(p.approvedBonus || 0);
+                const otAmt = Number(p.overtimeAmount || 0);
+                const busFare = Number(p.busFareAllowance || 0);
+                const grossFixtures = basic + da + hra + conveyance + others + attnBonus + bonus + extraAll;
+                const earnedGross = Math.round(grossFixtures * ratio);
 
-                {/* Net Pay Callout */}
-                <div
-                  style={{
-                    background: "#ffffff",
-                    border: "2px solid #000000",
-                    borderRadius: 4,
-                    padding: "8px 16px",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: 16,
-                  }}
-                >
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 800, color: "#000000" }}>
-                      நிகர ஊதியம் / NET PAY (ROUNDED OFF):
-                    </div>
-                    <div style={{ fontSize: 11, color: "#333333" }}>
-                      Payment Date: {snapshot.paymentAndDeductions?.dateOfPayment} • Mode: {snapshot.paymentAndDeductions?.payMode}
-                    </div>
-                  </div>
-                  <div style={{ fontSize: 22, fontWeight: 900, color: "#000000" }}>
-                    ₹{form25BNetPay.toLocaleString("en-IN")}
-                  </div>
-                </div>
+                const pf = Number(p.pfDeduction || 0);
+                const esi = Number(p.esiDeduction || 0);
+                const transport = Number(p.transportDeduction || 0);
+                const lunch = Number(p.lunchDeduction || 0);
+                const advance = Number(p.advanceDeduction || 0);
+                const lwf = 0;
+                const tdsPt = Number(p.tdsDeduction || 0) + Number(p.ptDeduction || 0) + Number(p.otherDeductions || 0);
+                const totalDed = Number(p.totalDeductions ?? form25BTotalDeductions ?? 0);
+                const netPay = Number(p.netPayRounded || p.netSalary || form25BNetPay || 0);
 
-                {/* Signatures */}
-                <div style={{ display: "flex", justifyContent: "space-between", marginTop: 40, padding: "0 20px" }}>
-                  <div style={{ textAlign: "center", borderTop: "1px dashed #64748b", width: 220, paddingTop: 4 }}>
-                    <div style={{ fontWeight: 700, fontSize: 11 }}>தொழிலாளி கையொப்பம்</div>
-                    <div style={{ fontSize: 10, color: "#64748b" }}>Employee Signature</div>
-                  </div>
-                  <div style={{ textAlign: "center", borderTop: "1px dashed #64748b", width: 220, paddingTop: 4 }}>
-                    <div style={{ fontWeight: 700, fontSize: 11 }}>மேலாளர் கையொப்பம்</div>
-                    <div style={{ fontSize: 10, color: "#64748b" }}>Authorized Manager Signature</div>
-                  </div>
-                </div>
-              </>
-            ) : (
-              /* REGULAR MONTHLY PAYSLIP LAYOUT */
-              <>
-                {/* Employee Details Grid */}
-                <div style={{ border: "1px solid #cbd5e1", marginBottom: 12, borderRadius: 4, padding: 10, background: "#f8fafc" }}>
-                  <Row gutter={16}>
-                    <Col span={8}>
-                      <div><strong>Employee ID:</strong> {snapshot.employeeDetails?.employeeId}</div>
-                      <div><strong>Name:</strong> {snapshot.employeeDetails?.employeeName}</div>
-                    </Col>
-                    <Col span={8}>
-                      <div><strong>Department:</strong> {snapshot.employeeDetails?.department}</div>
-                      <div><strong>Designation:</strong> {snapshot.employeeDetails?.designation}</div>
-                    </Col>
-                    <Col span={8}>
-                      <div><strong>UAN / ESI:</strong> {snapshot.employeeDetails?.uanNumber} / {snapshot.employeeDetails?.esiNumber}</div>
-                      <div><strong>Bank A/C:</strong> {snapshot.employeeDetails?.bankName} ({snapshot.employeeDetails?.accountNumber})</div>
-                    </Col>
-                  </Row>
-                </div>
+                const c = {
+                  border: "1px solid #334155",
+                  padding: "3px 6px",
+                  fontSize: 11,
+                  verticalAlign: "middle",
+                };
+                const shaded = { ...c, background: "#e2e8f0", fontWeight: 700 };
+                const num = { ...c, textAlign: "right", fontWeight: 600 };
 
-                {/* Attendance */}
-                <div style={{ border: "1px solid #cbd5e1", marginBottom: 12, padding: 8, background: "#fff", borderRadius: 4 }}>
-                  <Row gutter={16} style={{ textAlign: "center" }}>
-                    <Col span={4}>
-                      <div style={{ fontSize: 10, color: "#64748b" }}>CALC DAYS</div>
-                      <div style={{ fontWeight: 700 }}>{snapshot.attendance?.attendanceCalculationDays}</div>
-                    </Col>
-                    <Col span={4}>
-                      <div style={{ fontSize: 10, color: "#333333" }}>PRESENT</div>
-                      <div style={{ fontWeight: 700, color: "#000000" }}>{snapshot.attendance?.presentDays}</div>
-                    </Col>
-                    <Col span={4}>
-                      <div style={{ fontSize: 10, color: "#333333" }}>LEAVE WAGES</div>
-                      <div style={{ fontWeight: 700, color: "#000000" }}>{snapshot.attendance?.leaveWithWages}</div>
-                    </Col>
-                    <Col span={4}>
-                      <div style={{ fontSize: 10, color: "#333333" }}>HOLIDAYS</div>
-                      <div style={{ fontWeight: 700, color: "#000000" }}>{snapshot.attendance?.holidays}</div>
-                    </Col>
-                    <Col span={4}>
-                      <div style={{ fontSize: 10, color: "#333333" }}>TOTAL PAID</div>
-                      <div style={{ fontWeight: 700, color: "#000000" }}>{snapshot.attendance?.totalDays}</div>
-                    </Col>
-                    <Col span={4}>
-                      <div style={{ fontSize: 10, color: "#333333" }}>LOP DAYS</div>
-                      <div style={{ fontWeight: 700, color: "#000000" }}>{snapshot.attendance?.lossOfPay}</div>
-                    </Col>
-                  </Row>
-                </div>
-
-                {/* Earnings & Deductions Table */}
-                <div style={{ border: "1px solid #94a3b8", marginBottom: 12, borderRadius: 4, overflow: "hidden" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
-                    <thead>
-                      <tr style={{ background: "#f1f5f9", borderBottom: "1px solid #94a3b8" }}>
-                        <th style={{ width: "35%", padding: "6px 8px", textAlign: "left", borderRight: "1px solid #94a3b8" }}>EARNINGS</th>
-                        <th style={{ width: "15%", padding: "6px 8px", textAlign: "right", borderRight: "1px solid #94a3b8" }}>AMOUNT (₹)</th>
-                        <th style={{ width: "35%", padding: "6px 8px", textAlign: "left", borderRight: "1px solid #94a3b8" }}>DEDUCTIONS</th>
-                        <th style={{ width: "15%", padding: "6px 8px", textAlign: "right" }}>AMOUNT (₹)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {Array.from({
-                        length: Math.max(
-                          regularEarnings.length,
-                          regularDeductions.length
-                        ),
-                      }).map((_, i) => {
-                        const earning = regularEarnings[i];
-                        const deduction = regularDeductions[i];
-                        return (
-                          <tr key={i} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                            <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0" }}>{earning?.label}</td>
-                            <td style={{ padding: "4px 8px", textAlign: "right", borderRight: "1px solid #94a3b8" }}>
-                              {earning ? Number(earning.amount || 0).toLocaleString("en-IN") : ""}
-                            </td>
-                            <td style={{ padding: "4px 8px", borderRight: "1px solid #e2e8f0" }}>{deduction?.label}</td>
-                            <td style={{ padding: "4px 8px", textAlign: "right" }}>
-                              {deduction ? Number(deduction.amount || 0).toLocaleString("en-IN") : ""}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                      <tr style={{ background: "#f3f4f6", borderTop: "2px solid #000000", fontWeight: 800 }}>
-                        <td style={{ padding: "6px 8px", borderRight: "1px solid #000000" }}>GROSS PAY</td>
-                        <td style={{ padding: "6px 8px", textAlign: "right", borderRight: "1px solid #000000", color: "#000000" }}>
-                          ₹{regularGross.toLocaleString("en-IN")}
-                        </td>
-                        <td style={{ padding: "6px 8px", borderRight: "1px solid #000000" }}>TOTAL DEDUCTION</td>
-                        <td style={{ padding: "6px 8px", textAlign: "right", color: "#000000" }}>
-                          ₹{regularTotalDeductions.toLocaleString("en-IN")}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Final Details */}
-                <div
-                  style={{
-                    background: "#ffffff",
-                    border: "2px solid #000000",
-                    borderRadius: 4,
-                    padding: "10px 16px",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: 20,
-                  }}
-                >
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 800, color: "#000000" }}>NET PAYABLE AMOUNT:</div>
-                    {snapshot.finalDetails?.busFareTravel > 0 && (
-                      <div style={{ fontSize: 11, color: "#333333" }}>
-                        Bus Fare / Travel Reimbursement: ₹{Number(snapshot.finalDetails.busFareTravel).toLocaleString("en-IN")}
+                return (
+                  <div style={{ marginTop: 4 }}>
+                    <div
+                      style={{
+                        background: "#cbd5e1",
+                        border: "1px solid #334155",
+                        borderBottom: "none",
+                        textAlign: "center",
+                        padding: "4px 8px",
+                        fontSize: 11,
+                      }}
+                    >
+                      <div style={{ fontWeight: 800, fontSize: 12 }}>
+                        Form 25B-Cum-PaySlip for the month of {dayjs(currentPayslip.month).format("MMMM - YYYY")}
                       </div>
-                    )}
+                      <div>(Prescribed Under Rule 103-B of the Factories Rules 1956)</div>
+                    </div>
+                    <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+                      <colgroup>
+                        <col style={{ width: "26%" }} />
+                        <col style={{ width: "12%" }} />
+                        <col style={{ width: "12%" }} />
+                        <col style={{ width: "36%" }} />
+                        <col style={{ width: "14%" }} />
+                      </colgroup>
+                      <tbody>
+                        <tr>
+                          <td style={c}><strong>Reg.No / பதிவு எண்.</strong></td>
+                          <td style={{ ...c, textAlign: "center", fontWeight: 700 }} colSpan={2}>
+                            {emp.registrationNumber || st.registrationNumber || "-"}
+                          </td>
+                          <td style={c}><strong>Uan Number /</strong> {emp.uanNumber || "-"}</td>
+                          <td style={c}><strong>ESI No /</strong> {emp.esiNumber || "-"}</td>
+                        </tr>
+                        <tr>
+                          <td style={c}><strong>Emp.No / பணியாளர் எண்</strong></td>
+                          <td style={{ ...c, textAlign: "center", fontWeight: 700 }} colSpan={2}>
+                            {emp.employeeNumber || st.employeeId || "-"}
+                          </td>
+                          <td style={c}>Total Salary Days / மொத்த சம்பள நாட்கள்</td>
+                          <td style={num}>{totalSalaryDays}</td>
+                        </tr>
+                        <tr>
+                          <td style={c}><strong>Employee Name / தொழிலாளியின்பெயர்</strong></td>
+                          <td style={{ ...c, textAlign: "center", fontWeight: 700 }} colSpan={2}>
+                            {emp.employeeName || st.name || "-"}
+                          </td>
+                          <td style={c}>Attended Days / பணிக்கு வந்த நாட்கள்</td>
+                          <td style={num}>{attendedDays}</td>
+                        </tr>
+                        <tr>
+                          <td style={c}><strong>Department / துறை</strong></td>
+                          <td style={{ ...c, textAlign: "center" }} colSpan={2}>
+                            {emp.department || st.department || "-"}
+                          </td>
+                          <td style={c}>Leave With Wages / சம்பளமுடன் விடுப்பு</td>
+                          <td style={num}>{leaveWithWages}</td>
+                        </tr>
+                        <tr>
+                          <td style={c}><strong>Designation / பதவி</strong></td>
+                          <td style={{ ...c, textAlign: "center" }} colSpan={2}>
+                            {emp.designation || st.designation || "-"}
+                          </td>
+                          <td style={c}>Holidays / விடுமுறை நாட்கள்</td>
+                          <td style={num}>{holidays}</td>
+                        </tr>
+                        <tr>
+                          <td style={c}><strong>Date Of Joining / பணியில் சேர்ந்த தேதி</strong></td>
+                          <td style={{ ...c, textAlign: "center" }} colSpan={2}>
+                            {emp.dateOfJoining || "-"}
+                          </td>
+                          <td style={c}>Paid Days / சம்பளம் பெற்ற நாட்கள்</td>
+                          <td style={num}>{paidDays}</td>
+                        </tr>
+                        <tr>
+                          <td style={c}><strong>Account Number / வங்கி கணக்கு எண்.</strong></td>
+                          <td style={{ ...c, textAlign: "center" }} colSpan={2}>
+                            {emp.accountNumber || st.bankAccountNo || "-"}
+                          </td>
+                          <td style={c}>Loss of Pay / சம்பளமில்லா நாட்கள்</td>
+                          <td style={num}>{lopDays}</td>
+                        </tr>
+                        <tr>
+                          <td style={c}><strong>Bank Name / வங்கிபெயர்</strong></td>
+                          <td style={{ ...c, textAlign: "center" }} colSpan={2}>
+                            {emp.bankName || st.bankName || "-"}
+                          </td>
+                          <td style={c}>Date of Payment / சம்பளம் வழங்கும் நாள்</td>
+                          <td style={num}>{payDed.dateOfPayment || "-"}</td>
+                        </tr>
+                        <tr>
+                          <td style={{ ...shaded, textAlign: "center" }}>Salary Details</td>
+                          <td style={{ ...shaded, textAlign: "center" }}>Fixtures</td>
+                          <td style={{ ...shaded, textAlign: "center" }}>Earnings</td>
+                          <td style={c}><strong>Pay Mode</strong></td>
+                          <td style={{ ...c, textAlign: "center", fontWeight: 700 }}>{payDed.payMode || p.paymentMode || "BANK"}</td>
+                        </tr>
+                        <tr>
+                          <td style={c}>Basic / அடிப்படை சம்பளம்</td>
+                          <td style={num}>{basic.toLocaleString("en-IN")}</td>
+                          <td style={num}>{Math.round(basic * ratio).toLocaleString("en-IN")}</td>
+                          <td style={c}>Provident Fund / வருங்கால வைப்பு நிதி</td>
+                          <td style={num}>{pf.toLocaleString("en-IN")}</td>
+                        </tr>
+                        <tr>
+                          <td style={c}>Dearness Allowance / பஞ்சபடி</td>
+                          <td style={num}>{da.toLocaleString("en-IN")}</td>
+                          <td style={num}>{Math.round(da * ratio).toLocaleString("en-IN")}</td>
+                          <td style={c}>ESI / பணியாளர் காப்பீடு</td>
+                          <td style={num}>{esi.toLocaleString("en-IN")}</td>
+                        </tr>
+                        <tr>
+                          <td style={c}>HRA / வாடகைப்படி</td>
+                          <td style={num}>{hra.toLocaleString("en-IN")}</td>
+                          <td style={num}>{Math.round(hra * ratio).toLocaleString("en-IN")}</td>
+                          <td style={c}>Transport / போக்குவரத்துப்படி</td>
+                          <td style={num}>{transport.toLocaleString("en-IN")}</td>
+                        </tr>
+                        <tr>
+                          <td style={c}>Conveyance / பயணப்படி</td>
+                          <td style={num}>{conveyance.toLocaleString("en-IN")}</td>
+                          <td style={num}>{Math.round(conveyance * ratio).toLocaleString("en-IN")}</td>
+                          <td style={c}>Lunch / உணவகம்</td>
+                          <td style={num}>{lunch.toLocaleString("en-IN")}</td>
+                        </tr>
+                        <tr>
+                          <td style={c}>Others / நிலுவைத்தொகை</td>
+                          <td style={num}>{others.toLocaleString("en-IN")}</td>
+                          <td style={num}>{Math.round(others * ratio).toLocaleString("en-IN")}</td>
+                          <td style={c}>Advance / முன்பணம்</td>
+                          <td style={num}>{advance.toLocaleString("en-IN")}</td>
+                        </tr>
+                        <tr>
+                          <td style={c}>Attendance Bonus / வருகை பதிவு ஊக்கத்தொகை</td>
+                          <td style={num}>{attnBonus.toLocaleString("en-IN")}</td>
+                          <td style={num}>{Math.round(attnBonus * ratio).toLocaleString("en-IN")}</td>
+                          <td style={c}>LWF / தொழிலாளர் நல நிதி</td>
+                          <td style={num}>{lwf}</td>
+                        </tr>
+                        <tr>
+                          <td style={c}>Bonus &amp; Extra Allowance / போனஸ் &amp; கூடுதல் படி</td>
+                          <td style={num}>{(bonus + extraAll).toLocaleString("en-IN")}</td>
+                          <td style={num}>{(bonus + extraAll).toLocaleString("en-IN")}</td>
+                          <td style={c}>TDS / Professional Tax</td>
+                          <td style={num}>{tdsPt.toLocaleString("en-IN")}</td>
+                        </tr>
+                        <tr>
+                          <td style={c}>OT Hrs &amp; Amount / மிகை நேரம் மற்றும் தொகை</td>
+                          <td style={num}>{p.overtimeHours || 0}</td>
+                          <td style={num}>{otAmt.toLocaleString("en-IN")}</td>
+                          <td style={shaded}>Total Deductions / மொத்தம் பிடித்தம்</td>
+                          <td style={{ ...shaded, textAlign: "right" }}>{totalDed.toLocaleString("en-IN")}</td>
+                        </tr>
+                        <tr>
+                          <td style={shaded}>Gross Pay / மொத்த சம்பளம்</td>
+                          <td style={{ ...shaded, textAlign: "right" }}>{grossFixtures.toLocaleString("en-IN")}</td>
+                          <td style={{ ...shaded, textAlign: "right" }}>{earnedGross.toLocaleString("en-IN")}</td>
+                          <td style={{ ...c, textAlign: "center", verticalAlign: "bottom", fontWeight: 700 }} colSpan={2} rowSpan={4}>
+                            Signature of the Manager / மேலாளர் கையொப்பம்
+                          </td>
+                        </tr>
+                        <tr>
+                          <td style={c}><strong>Net Pay(Rounded Off) / நிகர சம்பளம்</strong></td>
+                          <td style={{ ...num, textAlign: "center", fontWeight: 800 }} colSpan={2}>{netPay.toLocaleString("en-IN")}</td>
+                        </tr>
+                        <tr>
+                          <td style={c}><strong>TRAVEL / BUS FARE</strong></td>
+                          <td style={{ ...num, textAlign: "center" }} colSpan={2}>{busFare.toLocaleString("en-IN")}</td>
+                        </tr>
+                        <tr>
+                          <td style={shaded}>Net Pay(Rounded Off) / நிகர சம்பளம்</td>
+                          <td style={{ ...shaded, textAlign: "center", fontSize: 13 }} colSpan={2}>₹{netPay.toLocaleString("en-IN")}</td>
+                        </tr>
+                      </tbody>
+                    </table>
                   </div>
-                  <div style={{ fontSize: 22, fontWeight: 900, color: "#000000" }}>
-                    ₹{regularNetPay.toLocaleString("en-IN")}
-                  </div>
-                </div>
+                );
+              })()
+            ) : (
+              /* CLIENT BILINGUAL EMPLOYEE PAYSLIP LAYOUT */
+              (() => {
+                const p = currentPayslip?.payroll || {};
+                const st = currentPayslip?.staff || {};
+                const emp = snapshot.employeeDetails || {};
+                const att = snapshot.attendance || {};
+                const calcDays = Number(p.totalSalaryDays || att.attendanceCalculationDays || 30);
+                const presentDays = Number(p.attendedDays ?? att.presentDays ?? 0);
+                const leaveWages = Number(p.leaveWithWages ?? att.leaveWithWages ?? 0);
+                const elLeave = Number(att.elLeave ?? p.leaveWithWages ?? 0);
+                const paidDays = Number(p.paidDays ?? att.totalDays ?? calcDays);
+                const lopDays = Number(p.lopDays ?? att.lossOfPay ?? 0);
+                const ratio = calcDays > 0 ? paidDays / calcDays : 1;
 
-                {/* Signatures */}
-                <div style={{ display: "flex", justifyContent: "space-between", marginTop: 40, padding: "0 20px" }}>
-                  <div style={{ textAlign: "center", borderTop: "1px dashed #64748b", width: 200, paddingTop: 4 }}>
-                    <div style={{ fontWeight: 700 }}>Employee Signature</div>
+                const basicDa = Number(p.basicSalary || 0) + Number(p.da || 0);
+                const hra = Number(p.hra || 0);
+                const medical = Number(p.medicalAllowance || 0);
+                const conveyance = Number(p.conveyanceAllowance || 0);
+                const extraAll = Number(p.earningsBreakdown?.EXTRA_ALLOWANCE || 0);
+                const others = Number(p.foodAllowance || 0) + Math.max(0, Number(p.otherAllowances || 0) - extraAll);
+                const attnBonus = Number(p.attendanceBonus || 0);
+                const bonus = Number(p.approvedBonus || 0);
+                const otAmt = Number(p.overtimeAmount || 0);
+                const busFare = Number(p.busFareAllowance || 0);
+                const grossBase = basicDa + hra + medical + conveyance + others + attnBonus + bonus + extraAll;
+                const earnedGross = Math.round(grossBase * ratio);
+
+                const pf = Number(p.pfDeduction || 0);
+                const esi = Number(p.esiDeduction || 0);
+                const loan = Number(p.loanEMIDeduction || 0);
+                const otherDed =
+                  Number(p.otherDeductions || 0) +
+                  Number(p.tdsDeduction || 0) +
+                  Number(p.ptDeduction || 0) +
+                  Number(p.transportDeduction || 0) +
+                  Number(p.lunchDeduction || 0);
+                const adv = Number(p.advanceDeduction || 0);
+                const totalDed = Number(p.totalDeductions ?? regularTotalDeductions ?? 0);
+                const bankCredit = Number(p.netPayRounded || p.netSalary || regularNetPay || 0);
+
+                const cellStyle = {
+                  border: "1px solid #334155",
+                  padding: "4px 6px",
+                  fontSize: 11,
+                  verticalAlign: "middle",
+                };
+                const shadedCell = { ...cellStyle, background: "#e2e8f0", fontWeight: 700 };
+                const numCell = { ...cellStyle, textAlign: "right", fontWeight: 600 };
+
+                return (
+                  <div style={{ marginTop: 4 }}>
+                    <div
+                      style={{
+                        background: "#cbd5e1",
+                        border: "1px solid #334155",
+                        borderBottom: "none",
+                        textAlign: "center",
+                        padding: "4px 8px",
+                        fontWeight: 800,
+                        fontSize: 12,
+                      }}
+                    >
+                      PAY SLIP &nbsp; சம்பள சீட்டு &nbsp; {dayjs(currentPayslip.month).format("MMM-YYYY").toUpperCase()}
+                    </div>
+                    <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+                      <colgroup>
+                        <col style={{ width: "16%" }} />
+                        <col style={{ width: "18%" }} />
+                        <col style={{ width: "14%" }} />
+                        <col style={{ width: "14%" }} />
+                        <col style={{ width: "15%" }} />
+                        <col style={{ width: "15%" }} />
+                        <col style={{ width: "8%" }} />
+                      </colgroup>
+                      <tbody>
+                        <tr>
+                          <td style={cellStyle}><strong>ID NUMBER</strong></td>
+                          <td style={cellStyle}>பணியாளர் எண்</td>
+                          <td style={{ ...cellStyle, textAlign: "center", fontWeight: 700 }} colSpan={2}>
+                            {emp.employeeId || st.employeeId || "-"}
+                          </td>
+                          <td style={shadedCell}>ATTENDANCE DETAILS</td>
+                          <td style={shadedCell} colSpan={2}>வருகை விவரங்கள்</td>
+                        </tr>
+                        <tr>
+                          <td style={cellStyle}><strong>Employee Name</strong></td>
+                          <td style={cellStyle}>பணியாளர் பெயர்</td>
+                          <td style={{ ...cellStyle, textAlign: "center", fontWeight: 700 }} colSpan={2}>
+                            {emp.employeeName || st.name || "-"}
+                          </td>
+                          <td style={cellStyle}><strong>CALCULATION DAYS</strong></td>
+                          <td style={cellStyle}>கணக்கிடும் நாட்கள்</td>
+                          <td style={numCell}>{calcDays}</td>
+                        </tr>
+                        <tr>
+                          <td style={cellStyle}><strong>Department / Designation</strong></td>
+                          <td style={cellStyle}>துறை / பதவி</td>
+                          <td style={{ ...cellStyle, textAlign: "center", fontWeight: 600 }}>
+                            {emp.department || st.department || "-"}
+                          </td>
+                          <td style={{ ...cellStyle, textAlign: "center", fontWeight: 600 }}>
+                            {emp.designation || st.designation || "-"}
+                          </td>
+                          <td style={cellStyle}><strong>PRESENT DAYS</strong></td>
+                          <td style={cellStyle}>வருகை நாட்கள்</td>
+                          <td style={numCell}>{presentDays}</td>
+                        </tr>
+                        <tr>
+                          <td style={cellStyle}><strong>UAN / ESI NO</strong></td>
+                          <td style={cellStyle}></td>
+                          <td style={{ ...cellStyle, textAlign: "center" }}>{emp.uanNumber || "-"}</td>
+                          <td style={{ ...cellStyle, textAlign: "center" }}>{emp.esiNumber || "-"}</td>
+                          <td style={cellStyle}><strong>LEAVE WITH WAGES</strong></td>
+                          <td style={cellStyle}>சம்பளத்துடன் கூடிய விடுப்பு</td>
+                          <td style={numCell}>{leaveWages}</td>
+                        </tr>
+                        <tr>
+                          <td style={cellStyle}><strong>Account Holder Name / BANK</strong></td>
+                          <td style={cellStyle}>கணக்கு வைத்திருப்பவரின்</td>
+                          <td style={{ ...cellStyle, textAlign: "center" }}>{emp.employeeName || st.name || "-"}</td>
+                          <td style={{ ...cellStyle, textAlign: "center" }}>{emp.bankName || st.bankName || "-"}</td>
+                          <td style={cellStyle}><strong>EL LEAVE</strong></td>
+                          <td style={cellStyle}>இ.எல்.விடுப்பு</td>
+                          <td style={numCell}>{elLeave}</td>
+                        </tr>
+                        <tr>
+                          <td style={cellStyle}><strong>Account Number / Branch</strong></td>
+                          <td style={cellStyle}>கணக்கு எண் / கிளை</td>
+                          <td style={{ ...cellStyle, textAlign: "center" }}>{emp.accountNumber || st.bankAccountNo || "-"}</td>
+                          <td style={{ ...cellStyle, textAlign: "center" }}>{st.bankBranch || emp.ifscCode || "-"}</td>
+                          <td style={cellStyle}><strong>TOTAL DAYS</strong></td>
+                          <td style={cellStyle}>மொத்த நாட்கள்</td>
+                          <td style={numCell}>{paidDays}</td>
+                        </tr>
+                        <tr>
+                          <td style={cellStyle}><strong>Pay Mode</strong></td>
+                          <td style={cellStyle}>சம்பள முறை ({p.paymentMode || st.paymentMode || "BT"})</td>
+                          <td style={{ ...shadedCell, textAlign: "center" }}>GROSS (சம்பளம்)</td>
+                          <td style={{ ...shadedCell, textAlign: "center" }}>EARNED (சம்பாதித்தது)</td>
+                          <td style={cellStyle}><strong>LOSS OF PAY</strong></td>
+                          <td style={cellStyle}>விடுப்பு நாட்கள்</td>
+                          <td style={numCell}>{lopDays}</td>
+                        </tr>
+                        <tr>
+                          <td style={cellStyle}><strong>Basic+Da</strong></td>
+                          <td style={cellStyle}>அடிப்படைசம்பளம் மற்றும் பஞ்சப்படி</td>
+                          <td style={numCell}>{basicDa.toLocaleString("en-IN")}</td>
+                          <td style={numCell}>{Math.round(basicDa * ratio).toLocaleString("en-IN")}</td>
+                          <td style={cellStyle}><strong>LINE</strong></td>
+                          <td style={{ ...cellStyle, textAlign: "center", fontWeight: 700 }} colSpan={2}>
+                            {emp.department || st.department || "-"}
+                          </td>
+                        </tr>
+                        <tr>
+                          <td style={cellStyle}><strong>HRA</strong></td>
+                          <td style={cellStyle}>வாடகைப்படி</td>
+                          <td style={numCell}>{hra.toLocaleString("en-IN")}</td>
+                          <td style={numCell}>{Math.round(hra * ratio).toLocaleString("en-IN")}</td>
+                          <td style={shadedCell}>DEDUCTIONS</td>
+                          <td style={shadedCell} colSpan={2}>பிடித்தம்</td>
+                        </tr>
+                        <tr>
+                          <td style={cellStyle}><strong>MEDICAL</strong></td>
+                          <td style={cellStyle}>மெடிக்கல்</td>
+                          <td style={numCell}>{medical.toLocaleString("en-IN")}</td>
+                          <td style={numCell}>{Math.round(medical * ratio).toLocaleString("en-IN")}</td>
+                          <td style={cellStyle}><strong>PROVIDENT FUND</strong></td>
+                          <td style={cellStyle}>வருங்கால வைப்பு நிதி</td>
+                          <td style={numCell}>{pf.toLocaleString("en-IN")}</td>
+                        </tr>
+                        <tr>
+                          <td style={cellStyle}><strong>Conveyance</strong></td>
+                          <td style={cellStyle}>பயணப்படி</td>
+                          <td style={numCell}>{conveyance.toLocaleString("en-IN")}</td>
+                          <td style={numCell}>{Math.round(conveyance * ratio).toLocaleString("en-IN")}</td>
+                          <td style={cellStyle}><strong>ESI</strong></td>
+                          <td style={cellStyle}>காப்பீடு</td>
+                          <td style={numCell}>{esi.toLocaleString("en-IN")}</td>
+                        </tr>
+                        <tr>
+                          <td style={cellStyle}><strong>Others</strong></td>
+                          <td style={cellStyle}>நிலுவைத்தொகை</td>
+                          <td style={numCell}>{others.toLocaleString("en-IN")}</td>
+                          <td style={numCell}>{Math.round(others * ratio).toLocaleString("en-IN")}</td>
+                          <td style={cellStyle}><strong>LOAN</strong></td>
+                          <td style={cellStyle}>கடனுதவி</td>
+                          <td style={numCell}>{loan.toLocaleString("en-IN")}</td>
+                        </tr>
+                        <tr>
+                          <td style={cellStyle}><strong>Attendance Bonus</strong></td>
+                          <td style={cellStyle}>வருகைப்பதிவு ஊக்கத் தொகை</td>
+                          <td style={numCell}>{attnBonus.toLocaleString("en-IN")}</td>
+                          <td style={numCell}>{Math.round(attnBonus * ratio).toLocaleString("en-IN")}</td>
+                          <td style={cellStyle}><strong>OTHER DEDUCTION / TDS</strong></td>
+                          <td style={cellStyle}>இதர பிடித்தம் - வரிபடி</td>
+                          <td style={numCell}>{otherDed.toLocaleString("en-IN")}</td>
+                        </tr>
+                        <tr>
+                          <td style={cellStyle}><strong>Bonus / Extra Allowance</strong></td>
+                          <td style={cellStyle}>போனஸ் / கூடுதல் படி</td>
+                          <td style={numCell}>{(bonus + extraAll).toLocaleString("en-IN")}</td>
+                          <td style={numCell}>{(bonus + extraAll).toLocaleString("en-IN")}</td>
+                          <td style={cellStyle}><strong>ADVANCE</strong></td>
+                          <td style={cellStyle}>முன்பணம்</td>
+                          <td style={numCell}>{adv.toLocaleString("en-IN")}</td>
+                        </tr>
+                        <tr>
+                          <td style={shadedCell}>Gross Pay</td>
+                          <td style={shadedCell}>மொத்த சம்பளம்</td>
+                          <td style={{ ...shadedCell, textAlign: "right" }}>{grossBase.toLocaleString("en-IN")}</td>
+                          <td style={{ ...shadedCell, textAlign: "right" }}>{earnedGross.toLocaleString("en-IN")}</td>
+                          <td style={shadedCell}>TOTAL DEDUCTION</td>
+                          <td style={shadedCell}>மொத்த பிடித்தம்</td>
+                          <td style={{ ...shadedCell, textAlign: "right" }}>{totalDed.toLocaleString("en-IN")}</td>
+                        </tr>
+                        <tr>
+                          <td style={cellStyle}><strong>OT AMOUNT</strong></td>
+                          <td style={cellStyle}>கூடுதல் நேர தொகை</td>
+                          <td style={{ ...numCell, textAlign: "center" }} colSpan={2}>{otAmt.toLocaleString("en-IN")}</td>
+                          <td style={{ ...cellStyle, textAlign: "center", verticalAlign: "bottom", fontWeight: 700 }} colSpan={3} rowSpan={4}>
+                            SIGNATURE OF THE MANAGER / மேலாளர் கையொப்பம்
+                          </td>
+                        </tr>
+                        <tr>
+                          <td style={cellStyle}><strong>BUS FARE</strong></td>
+                          <td style={cellStyle}>பயணப்படி</td>
+                          <td style={{ ...numCell, textAlign: "center" }} colSpan={2}>{busFare.toLocaleString("en-IN")}</td>
+                        </tr>
+                        <tr>
+                          <td style={cellStyle}><strong>TOTAL DEDUCTION</strong></td>
+                          <td style={cellStyle}>மொத்த பிடித்தம்</td>
+                          <td style={{ ...numCell, textAlign: "center" }} colSpan={2}>{totalDed.toLocaleString("en-IN")}</td>
+                        </tr>
+                        <tr>
+                          <td style={shadedCell}>BANK CREDIT AMOUNT</td>
+                          <td style={shadedCell}>வங்கியில் செலுத்தப்பட்ட ஊதியம்</td>
+                          <td style={{ ...shadedCell, textAlign: "center", fontSize: 13 }} colSpan={2}>
+                            ₹{bankCredit.toLocaleString("en-IN")}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
                   </div>
-                  <div style={{ textAlign: "center", borderTop: "1px dashed #64748b", width: 200, paddingTop: 4 }}>
-                    <div style={{ fontWeight: 700 }}>Authorized Signatory</div>
-                  </div>
-                </div>
-              </>
+                );
+              })()
             )}
           </div>
         )}
       </Modal>
+
+      {/* Hidden off-screen container for bulk PDF export of all generated slips */}
+      {exportingBulkPdf && (
+        <div
+          ref={bulkExportRef}
+          style={{
+            position: "fixed",
+            left: "-10000px",
+            top: 0,
+            width: "820px",
+            background: "#ffffff",
+            zIndex: -1,
+          }}
+        >
+          {payslips.map((slip) => (
+            <div
+              key={slip.id || slip.payslipNumber}
+              className="bulk-slip-page"
+              style={{
+                padding: 24,
+                background: "#ffffff",
+                color: "#000000",
+                fontFamily: "'Segoe UI', Arial, sans-serif",
+                fontSize: 12,
+                lineHeight: 1.4,
+                border: "1px solid #000000",
+                borderRadius: 4,
+                marginBottom: 16,
+              }}
+            >
+              {renderSlipDocument(slip)}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

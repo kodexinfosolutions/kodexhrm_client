@@ -130,10 +130,12 @@ const SalaryCalculationPage: React.FC = () => {
                 </Tag>
               </Descriptions.Item>
               <Descriptions.Item label="Total Regular Hours">{calc.totalRegularHours} hrs</Descriptions.Item>
-              <Descriptions.Item label="Grace Bonus">
-                ₹{calc.graceBonus}{' '}
+              <Descriptions.Item label="Grace Period Used (Month)">
+                <strong>{calc.totalQualifyingDeviationMinutes || 0} / 60 mins</strong>{' '}
                 <Tag color={calc.graceBonusEligible ? 'green' : 'red'}>
-                  {calc.graceBonusEligible ? 'Eligible' : 'Cancelled'} ({calc.totalQualifyingDeviationMinutes} min)
+                  {calc.graceBonusEligible
+                    ? `${Math.max(0, 60 - Number(calc.totalQualifyingDeviationMinutes || 0))} mins left`
+                    : 'Limit Exceeded'}
                 </Tag>
               </Descriptions.Item>
               <Descriptions.Item label="Festival Carry-Forward">{calc.festivalAdjustmentHours} hrs</Descriptions.Item>

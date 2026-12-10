@@ -56,17 +56,24 @@ const OvertimeManagementPage: React.FC = () => {
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [manualForm] = Form.useForm();
 
-  const { data: adminSettings } = useQuery({
-    queryKey: ['admin-settings'],
-    queryFn: getAdminSettings,
+  const { data: hrSettings } = useQuery({
+    queryKey: ['hr-rules', 'settings'],
+    queryFn: hrRulesApi.getSettings,
   });
-  const manualOtEnabled = Boolean(adminSettings?.enableManualOvertimeEntry);
 
   const { data: staffList = [] } = useQuery({
     queryKey: ['staff', 'all-for-overtime'],
     queryFn: () => getAllStaff(),
-    enabled: manualOtEnabled,
   });
+
+  const getSuggestedHourlyRate = (staffId: string) => {
+    const s: any = (Array.isArray(staffList) ? staffList : []).find((x: any) => x.id === staffId);
+    const gross = Number(s?.staffStatutory?.grossSalary ?? s?.salary ?? 0);
+    const workingDays = Number(hrSettings?.workingDaysPerMonth || 26);
+    const shiftHours = Number(hrSettings?.regularShiftHours || 8);
+    if (gross <= 0 || workingDays <= 0 || shiftHours <= 0) return 0;
+    return Number((gross / workingDays / shiftHours).toFixed(2));
+  };
 
   const { data: records = [], isLoading } = useOvertimeRecords({
     month,
@@ -218,22 +225,22 @@ const OvertimeManagementPage: React.FC = () => {
         }
         extra={
           <Space>
-            {manualOtEnabled && (
-              <Button
-                icon={<PlusOutlined />}
-                onClick={() => {
-                  manualForm.setFieldsValue({
-                    date: dayjs(),
-                    type: 'REGULAR',
-                    actualHours: 1,
-                    autoApprove: false,
-                  });
-                  setManualModalOpen(true);
-                }}
-              >
-                Add Manual Overtime
-              </Button>
-            )}
+            <Button
+              icon={<PlusOutlined />}
+              onClick={() => {
+                const today = dayjs();
+                manualForm.setFieldsValue({
+                  date: today,
+                  type: today.day() === 0 ? 'SUNDAY' : 'REGULAR',
+                  actualHours: 1,
+                  hourlyRate: 0,
+                  autoApprove: false,
+                });
+                setManualModalOpen(true);
+              }}
+            >
+              Add Daily Overtime
+            </Button>
             <Button
               type="primary"
               icon={<SyncOutlined spin={syncEsslMutation.isPending} />}
@@ -249,11 +256,7 @@ const OvertimeManagementPage: React.FC = () => {
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          message={
-            manualOtEnabled
-              ? 'Overtime is fetched from ESSL biometric punch logs, and manual overtime entry is enabled in Admin Settings.'
-              : 'Overtime is automatically fetched from ESSL biometric punch logs and synced attendance — manual overtime entry is disabled (enable in Admin Settings if needed).'
-          }
+          message="Overtime can be fetched automatically from ESSL biometric logs or logged daily with configurable per-hour OT pay (including post-shift OT)."
         />
 
         <Space wrap style={{ marginBottom: 16 }}>
@@ -321,7 +324,7 @@ const OvertimeManagementPage: React.FC = () => {
       </Modal>
 
       <Modal
-        title="Add Manual Overtime Entry"
+        title="Add Daily Overtime Entry (Per-Hour Pay)"
         open={manualModalOpen}
         onCancel={() => setManualModalOpen(false)}
         confirmLoading={createManualMutation.isPending}
@@ -334,6 +337,7 @@ const OvertimeManagementPage: React.FC = () => {
               date: values.date.format('YYYY-MM-DD'),
               type: values.type,
               actualHours: Number(values.actualHours),
+              hourlyRate: values.hourlyRate !== undefined ? Number(values.hourlyRate) : undefined,
               notes: values.notes || undefined,
               autoApprove: Boolean(values.autoApprove),
             });
@@ -352,6 +356,12 @@ const OvertimeManagementPage: React.FC = () => {
               showSearch
               optionFilterProp="label"
               placeholder="Select employee"
+              onChange={(staffId) => {
+                const suggested = getSuggestedHourlyRate(staffId);
+                if (suggested > 0) {
+                  manualForm.setFieldsValue({ hourlyRate: suggested });
+                }
+              }}
               options={(Array.isArray(staffList) ? staffList : []).map((s: any) => ({
                 value: s.id,
                 label: `${s.name} (${s.employeeId})`,
@@ -365,7 +375,16 @@ const OvertimeManagementPage: React.FC = () => {
               rules={[{ required: true, message: 'Please select a date' }]}
               style={{ flex: 1 }}
             >
-              <DatePicker style={{ width: '100%' }} />
+              <DatePicker
+                style={{ width: '100%' }}
+                onChange={(d) => {
+                  if (d) {
+                    manualForm.setFieldsValue({
+                      type: d.day() === 0 ? 'SUNDAY' : 'REGULAR',
+                    });
+                  }
+                }}
+              />
             </Form.Item>
             <Form.Item
               name="type"
@@ -382,13 +401,24 @@ const OvertimeManagementPage: React.FC = () => {
               />
             </Form.Item>
           </Space>
-          <Form.Item
-            name="actualHours"
-            label="Actual Overtime Hours"
-            rules={[{ required: true, message: 'Enter overtime hours' }]}
-          >
-            <InputNumber min={0.25} max={24} step={0.5} style={{ width: '100%' }} />
-          </Form.Item>
+          <Space style={{ width: '100%' }} size={12} align="start">
+            <Form.Item
+              name="actualHours"
+              label="Actual Overtime Hours"
+              rules={[{ required: true, message: 'Enter overtime hours' }]}
+              style={{ flex: 1 }}
+            >
+              <InputNumber min={0.25} max={24} step={0.5} style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item
+              name="hourlyRate"
+              label="Per-Hour OT Pay (₹ / hr)"
+              rules={[{ required: true, message: 'Enter per-hour OT pay' }]}
+              style={{ flex: 1 }}
+            >
+              <InputNumber min={0} prefix="₹" style={{ width: '100%' }} />
+            </Form.Item>
+          </Space>
           <Form.Item name="notes" label="Notes / Reason">
             <Input.TextArea rows={2} placeholder="Optional remarks" />
           </Form.Item>

@@ -59,10 +59,13 @@ const HrRulesSettingsPage: React.FC = () => {
       message.error('You can select at most 4 employees for the Special 8-Hour Cap Policy');
       return;
     }
-    updateMut.mutate(values, {
-      onSuccess: () => message.success('HR Rules & Settings saved to database'),
-      onError: (err: any) => message.error(err?.response?.data?.message || 'Failed to save HR settings'),
-    });
+    updateMut.mutate(
+      { ...values, graceBonusAmount: 0 },
+      {
+        onSuccess: () => message.success('HR Rules & Settings saved to database'),
+        onError: (err: any) => message.error(err?.response?.data?.message || 'Failed to save HR settings'),
+      },
+    );
   };
 
   return (
@@ -79,19 +82,19 @@ const HrRulesSettingsPage: React.FC = () => {
       >
         <Spin spinning={isLoading}>
           <Form form={form} layout="vertical" onFinish={onFinish}>
-            <Divider orientation="left">Grace Period & Attendance Bonus</Divider>
+            <Divider orientation="left">Grace Period &amp; Attendance Bonus</Divider>
             <Row gutter={16}>
-              <Col xs={24} md={8}>
-                <Form.Item name="gracePeriodMinutes" label="Grace Period Allowance (Minutes)" rules={[{ required: true }]}>
+              <Col xs={24} md={12}>
+                <Form.Item
+                  name="gracePeriodMinutes"
+                  label="Grace Period Allowance (Minutes)"
+                  extra="If monthly late/early deviation exceeds this limit, Attendance Bonus is forfeited."
+                  rules={[{ required: true }]}
+                >
                   <InputNumber min={0} max={240} style={{ width: '100%' }} />
                 </Form.Item>
               </Col>
-              <Col xs={24} md={8}>
-                <Form.Item name="graceBonusAmount" label="Grace Bonus Amount (₹)" rules={[{ required: true }]}>
-                  <InputNumber min={0} style={{ width: '100%' }} />
-                </Form.Item>
-              </Col>
-              <Col xs={24} md={8}>
+              <Col xs={24} md={12}>
                 <Form.Item name="regularShiftHours" label="Regular Shift Hours" rules={[{ required: true }]}>
                   <InputNumber min={1} max={16} step={0.5} style={{ width: '100%' }} />
                 </Form.Item>

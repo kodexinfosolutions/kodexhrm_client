@@ -264,7 +264,7 @@ const AdvanceRequestPage = () => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-surface-container-low">
-                  {["Ticket No", "Staff", "Category", "Type", "Amount", "Monthly Ded.", "Repaid", "Balance", "Status", "Actions"].map((h) => (
+                  {["Ticket No", "Staff", "Dept / Category", "Type", "Amount", "Monthly Ded.", "Repaid", "Balance", "Payroll Deduction", "Status", "Actions"].map((h) => (
                     <th key={h} className="py-3.5 px-5 text-[10px] font-bold text-on-surface-variant uppercase tracking-widest">{h}</th>
                   ))}
                 </tr>
@@ -272,7 +272,7 @@ const AdvanceRequestPage = () => {
               <tbody className="divide-y divide-outline-variant/10">
                 {filtered.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="py-16 text-center text-on-surface-variant">
+                    <td colSpan={11} className="py-16 text-center text-on-surface-variant">
                       <span className="material-symbols-outlined text-4xl block mb-2 opacity-25">request_quote</span>
                       <p className="text-sm font-medium">No advance requests</p>
                     </td>
@@ -280,6 +280,7 @@ const AdvanceRequestPage = () => {
                 ) : (
                   filtered.map((a) => {
                     const sc = STATUS_COLORS[a.status] || STATUS_COLORS.REQUESTED;
+                    const linkedPayrolls = Array.isArray(a.payrollDeductions) ? a.payrollDeductions : [];
                     return (
                       <tr key={a.id} className="hover:bg-surface-container-low/30 transition-colors">
                         <td className="py-4 px-5 text-sm font-bold text-primary">{a.ticketNo}</td>
@@ -287,7 +288,9 @@ const AdvanceRequestPage = () => {
                           <p className="text-sm font-bold">{a.staff?.name || "—"}</p>
                           <p className="text-[10px] text-on-surface-variant">{a.staff?.employeeId}</p>
                         </td>
-                        <td className="py-4 px-5 text-xs font-medium">{CATEGORY_LABELS[a.staff?.category] || "—"}</td>
+                        <td className="py-4 px-5 text-xs font-medium">
+                          {a.staff?.department || CATEGORY_LABELS[a.staff?.category] || a.staff?.category || "—"}
+                        </td>
                         <td className="py-4 px-5">
                           <span className="px-2.5 py-1 rounded-full bg-surface-container-high text-xs font-bold">{TYPE_LABELS[a.type] || a.type}</span>
                         </td>
@@ -295,6 +298,43 @@ const AdvanceRequestPage = () => {
                         <td className="py-4 px-5 text-sm font-medium">{fmt(a.monthlyDeduction)}/mo</td>
                         <td className="py-4 px-5 text-sm font-medium text-[#2e7d32]">{fmt(a.totalRepaid)}</td>
                         <td className="py-4 px-5 text-sm font-bold text-error">{fmt(a.balanceRemaining)}</td>
+                        <td className="py-4 px-5 text-xs">
+                          {linkedPayrolls.length > 0 ? (
+                            <div className="space-y-1">
+                              {linkedPayrolls.map((lp, i) => (
+                                <div key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#e8f5e9] text-[#2e7d32] font-semibold mr-1">
+                                  <span>{lp.month}:</span>
+                                  <span>{fmt(lp.deductedAmount)}</span>
+                                </div>
+                              ))}
+                              {["DISBURSED", "REPAYING"].includes(a.status) && a.balanceRemaining > 0 && (
+                                <div className="text-[10px] text-on-surface-variant">
+                                  Next Payroll: {fmt(Math.min(a.monthlyDeduction, a.balanceRemaining))}
+                                </div>
+                              )}
+                            </div>
+                          ) : ["DISBURSED", "REPAYING"].includes(a.status) && a.balanceRemaining > 0 ? (
+                            <div className="space-y-0.5">
+                              <span className="px-2 py-0.5 rounded bg-primary-container/20 text-primary font-semibold inline-block">
+                                Auto-deduct: {fmt(Math.min(a.monthlyDeduction, a.balanceRemaining))}/mo
+                              </span>
+                              {(a.disbursedAt || a.createdAt) && (
+                                <div className="text-[10px] text-on-surface-variant">
+                                  Starts:{" "}
+                                  {(() => {
+                                    const d = new Date(a.disbursedAt || a.createdAt);
+                                    const next = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+                                    return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
+                                  })()}
+                                </div>
+                              )}
+                            </div>
+                          ) : a.status === "CLOSED" ? (
+                            <span className="text-on-surface-variant font-medium">Settled</span>
+                          ) : (
+                            <span className="text-on-surface-variant">Pending disbursement</span>
+                          )}
+                        </td>
                         <td className="py-4 px-5">
                           <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${sc.bg} ${sc.text}`}>
                             {a.status}

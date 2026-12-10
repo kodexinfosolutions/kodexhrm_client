@@ -394,7 +394,31 @@ const HRDashboardPage = ({ onNavigate }) => {
               <h2 className="text-4xl font-extrabold tracking-tight text-[#00152a]">Enterprise HR Overview</h2>
               <p className="text-[#43474d]">Real-time tracking of workforce attendance, payroll, and operational health.</p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => onNavigate?.("hr-payroll")}
+                className="flex items-center gap-1.5 rounded-xl bg-[#00152a] px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:opacity-90 transition-opacity cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-base">point_of_sale</span>
+                Monthly Payroll
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate?.("shift-management")}
+                className="flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3.5 py-2 text-xs font-bold text-[#00152a] shadow-sm hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-base text-indigo-600">schedule</span>
+                Shift Management
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate?.("bonus-management")}
+                className="flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3.5 py-2 text-xs font-bold text-[#00152a] shadow-sm hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-base text-emerald-600">redeem</span>
+                Bonus Management
+              </button>
               <DatePicker picker="month" allowClear={false} value={selectedMonth} onChange={(d) => d && setSelectedMonth(d)} />
             </div>
           </div>
