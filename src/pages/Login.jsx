@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Form, Input, Button, message } from 'antd'
 import { LockOutlined, MailOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
@@ -30,9 +30,35 @@ const CustomLoginInput = ({ icon, type = "text", ...props }) => {
   )
 }
 
+const normalizeLoginAssetSrc = (value) => {
+  if (!value) return ''
+  let src = String(value).trim()
+  if (!src) return ''
+  if (
+    src.startsWith('data:image') ||
+    src.startsWith('http://') ||
+    src.startsWith('https://') ||
+    src.startsWith('blob:')
+  ) {
+    return src
+  }
+  const apiBase = (instance.defaults.baseURL || '/erp/api').replace(/\/erp\/api\/?$/, '')
+  src = src.replace(/\\/g, '/')
+  if (src.startsWith('/erp/api/')) {
+    return `${apiBase}${src}`
+  }
+  if (src.includes('uploads/')) {
+    return `${apiBase}/erp/api/uploads/${src.split('uploads/')[1]}`
+  }
+  const normalized = src.replace(/^\/+/, '')
+  return `${apiBase}/erp/api/${normalized}`
+}
+
 const Login = () => {
   const navigate = useNavigate()
   const { refresh } = usePermissions()
+  const [brandingLogo, setBrandingLogo] = useState('')
+  const [brandingName, setBrandingName] = useState('')
 
   useEffect(() => {
     const token = localStorage.getItem('token')
@@ -40,6 +66,28 @@ const Login = () => {
       navigate('/dashboard', { replace: true })
     }
   }, [navigate])
+
+  useEffect(() => {
+    let active = true
+    const loadPublicBranding = async () => {
+      try {
+        const res = await instance.get('/settings/public-branding')
+        if (!active || !res?.data) return
+        const resolvedLogo = normalizeLoginAssetSrc(
+          res.data.companyLogo || res.data.schoolLogo
+        )
+        if (resolvedLogo) setBrandingLogo(resolvedLogo)
+        const resolvedName = (res.data.companyName || res.data.schoolName || '').trim()
+        if (resolvedName) setBrandingName(resolvedName)
+      } catch {
+        // Silent fallback to default Kodex HRM branding
+      }
+    }
+    loadPublicBranding()
+    return () => {
+      active = false
+    }
+  }, [])
 
   const onFinish = async (values) => {
     try {
@@ -129,9 +177,18 @@ const Login = () => {
       <div style={styles.leftPanel}>
         <div style={styles.brandContent}>
           <div style={styles.logoWrapper}>
-            <img src={logo} alt="Enterprise Logo" style={styles.logo} />
+            <img
+              src={brandingLogo || logo}
+              alt={brandingName || 'Enterprise Logo'}
+              style={styles.logo}
+              onError={(e) => {
+                if (e.currentTarget.src !== logo) {
+                  e.currentTarget.src = logo
+                }
+              }}
+            />
           </div>
-          <h1 style={styles.brandTitle}>Kodex HRM</h1>
+          <h1 style={styles.brandTitle}>{brandingName || 'Kodex HRM'}</h1>
           <p style={styles.brandSubtitle}>DEVELOPED BY KODEX INFOSOLUTIONS</p>
           <p style={styles.brandDesc}>
             A comprehensive digital platform for workforce lifecycle, multi-shift scheduling, automated biometric attendance, statutory compliance, and payroll administration.
