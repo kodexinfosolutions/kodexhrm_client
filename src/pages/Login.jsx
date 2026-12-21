@@ -199,14 +199,9 @@ const Login = () => {
           <div>
             <div className="inline-flex items-center justify-center bg-white rounded-xl px-4 py-2.5 shadow-lg mb-12 sm:mb-16">
               <img
-                src={brandingLogo || logo}
-                alt={brandingName || 'Kodex Infosolutions'}
+                src={logo}
+                alt="Kodex Infosolutions"
                 className="h-9 sm:h-10 w-auto object-contain"
-                onError={(e) => {
-                  if (e.currentTarget.src !== logo) {
-                    e.currentTarget.src = logo
-                  }
-                }}
               />
             </div>
 
