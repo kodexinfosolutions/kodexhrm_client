@@ -834,9 +834,42 @@ input[type="time"].input::-webkit-calendar-picker-indicator {
 }
 
 .ant-modal-body {
-  padding: 20px 24px !important;
-  max-height: calc(100vh - 190px);
+  padding: 16px 20px !important;
+  max-height: calc(100vh - 170px);
   overflow-y: auto;
+}
+
+.ant-modal-body .ant-form-item {
+  margin-bottom: 14px;
+}
+
+/* ── Compact Enterprise Card & Table Density ── */
+.ant-card {
+  border-radius: 14px !important;
+  border: 1px solid #E6ECF5 !important;
+  box-shadow: 0 1px 3px rgba(18, 59, 112, 0.04) !important;
+  background: #ffffff !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ant-card .ant-card-body {
+  padding: 16px;
+}
+
+.ant-statistic-title {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: #64748B !important;
+  margin-bottom: 4px !important;
+}
+
+.ant-statistic-content {
+  font-weight: 800 !important;
+}
+
+.ant-table-wrapper .ant-table-thead > tr > th.ant-table-cell,
+.ant-table-wrapper .ant-table-tbody > tr > td.ant-table-cell {
+  padding: 10px 12px;
 }
 
 .ant-modal-footer {

@@ -409,13 +409,13 @@ const Dashboard = () => {
         </header>
 
         {/* Main Content Area */}
-        <main className="flex-1 p-4 md:p-7 mt-16 max-w-7xl mx-auto w-full flex flex-col justify-between">
+        <main className="flex-1 p-3 md:p-5 mt-16 max-w-[1600px] mx-auto w-full flex flex-col justify-between">
           <div className="kodex-content-enter">
             <Suspense fallback={<PageSuspenseSkeleton />}>
               {renderContent()}
             </Suspense>
           </div>
-          <footer className="mt-12 pt-6 pb-2 border-t border-[#E6ECF5] text-center text-xs text-slate-500">
+          <footer className="mt-6 pt-4 pb-2 border-t border-[#E6ECF5] text-center text-xs text-slate-500">
             <p className="font-semibold text-[#123B70]">Kodex HRM — Developed by Kodex Infosolutions</p>
             <p className="text-[11px] text-slate-400 mt-1">© 2026 Kodex Infosolutions. All Rights Reserved.</p>
           </footer>
