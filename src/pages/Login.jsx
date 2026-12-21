@@ -88,13 +88,13 @@ const Login = () => {
             const leaveRes = await instance.get('/hr/leave/applications', { params: { limit: 1 } })
             const leaves = Array.isArray(leaveRes.data) ? leaveRes.data : leaveRes.data?.data || []
             if (leaves[0]?.staffId) user.staffId = leaves[0].staffId
-          } catch {}
+          } catch { }
           if (!user.staffId) {
             try {
               const permRes = await instance.get('/hr/permission', { params: { limit: 1 } })
               const perms = Array.isArray(permRes.data) ? permRes.data : permRes.data?.data || []
               if (perms[0]?.staffId) user.staffId = perms[0].staffId
-            } catch {}
+            } catch { }
           }
         }
       }
