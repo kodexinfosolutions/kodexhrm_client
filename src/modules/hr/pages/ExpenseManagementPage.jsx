@@ -42,6 +42,7 @@ import dayjs from "dayjs";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { TablePageSkeleton, useDelayedLoading } from "../../../components/Skeletons";
 
 const { Option } = Select;
 const { RangePicker } = DatePicker;
@@ -76,6 +77,7 @@ const ExpenseManagementPage = () => {
   const [expenses, setExpenses] = useState([]);
   const [summaryData, setSummaryData] = useState(null);
   const [loading, setLoading] = useState(false);
+  const showSkeleton = useDelayedLoading(loading && expenses.length === 0);
   const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState("list");
 
@@ -425,8 +427,12 @@ const ExpenseManagementPage = () => {
     },
   ];
 
+  if (showSkeleton) {
+    return <TablePageSkeleton kpiCount={4} rows={6} />;
+  }
+
   return (
-    <div style={{ padding: 24, maxWidth: 1400, margin: "0 auto" }}>
+    <div className="kodex-content-enter" style={{ padding: 24, maxWidth: 1400, margin: "0 auto" }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
         <div>

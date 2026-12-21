@@ -35,6 +35,7 @@ import {
 import { getDepartments } from "../../staff/staff.service";
 import { getAdminSettings } from "../../settings/settings.service";
 import { exportToCSV } from "../../../utils/exportCsv";
+import { TablePageSkeleton, useDelayedLoading } from "../../../components/Skeletons";
 import dayjs from "dayjs";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -47,6 +48,7 @@ const PayslipPage = () => {
   const [payslips, setPayslips] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(false);
+  const showSkeleton = useDelayedLoading(loading && payslips.length === 0);
   const [selectedMonth, setSelectedMonth] = useState(dayjs().format("YYYY-MM"));
   const [selectedDept, setSelectedDept] = useState(null);
   const [selectedType, setSelectedType] = useState("FORM_25B");
@@ -1063,8 +1065,12 @@ const PayslipPage = () => {
     );
   };
 
+  if (showSkeleton) {
+    return <TablePageSkeleton kpiCount={0} rows={6} />;
+  }
+
   return (
-    <div style={{ padding: 24, maxWidth: 1400, margin: "0 auto" }}>
+    <div className="kodex-content-enter" style={{ padding: 24, maxWidth: 1400, margin: "0 auto" }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
         <div>

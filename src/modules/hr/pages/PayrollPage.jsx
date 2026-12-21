@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
+import { TablePageSkeleton, useDelayedLoading } from "../../../components/Skeletons";
 import {
   Card,
   Table,
@@ -98,6 +99,7 @@ const PayrollPage = ({ selfOnly: selfOnlyProp } = {}) => {
   const [activeTab, setActiveTab] = useState("payroll");
   const [selectedMonth, setSelectedMonth] = useState(dayjs());
   const [selectedRows, setSelectedRows] = useState([]);
+  const showSkeleton = useDelayedLoading(loading && payrollData.length === 0);
   const [pfFilter, setPfFilter] = useState("all");
   const [esiFilter, setEsiFilter] = useState("all");
   const [generateForm] = Form.useForm();
@@ -1115,8 +1117,12 @@ const PayrollPage = ({ selfOnly: selfOnlyProp } = {}) => {
     },
   ];
 
+  if (showSkeleton) {
+    return <TablePageSkeleton kpiCount={5} rows={6} />;
+  }
+
   return (
-    <div>
+    <div className="kodex-content-enter">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 28 }}>
         <div>
           <div className="page-breadcrumb">
@@ -1285,56 +1291,57 @@ const PayrollPage = ({ selfOnly: selfOnlyProp } = {}) => {
 
       {/* Generate Payroll Modal */}
       <Modal
-        title="Generate Monthly Payroll"
+        title={<span className="text-lg font-extrabold text-[#123B70]">Generate Monthly Payroll</span>}
         open={generateModal}
         onCancel={() => setGenerateModal(false)}
         onOk={handleGenerate}
         confirmLoading={generating}
-        okText="Generate"
+        okText={generating ? "Generating..." : "Generate Payroll"}
+        cancelText="Cancel"
+        width={680}
+        centered
+        styles={{ body: { maxHeight: "72vh", overflowY: "auto", paddingRight: 8 } }}
       >
-        <Alert
-          message="Payroll Calculation Includes (Live PF & ESI Configuration)"
-          description={
-            <ul style={{ margin: 0, paddingLeft: 16 }}>
-              <li>
-                <strong>Gross Salary =</strong> Basic ({settings?.basicRate ?? 50}%) + DA + HRA ({settings?.hraRate ?? 30}%)
-                {Number(settings?.travelAllowanceRate || 0) > 0 ? ` + Travel (${settings.travelAllowanceRate}%)` : ""}
-                {Number(settings?.otherAllowanceRate || 0) > 0 ? ` + Other (${settings.otherAllowanceRate}%)` : ""} + Allowances + Overtime + Approved Bonus
-              </li>
-              <li>
-                <strong>PF (Provident Fund):</strong>{" "}
-                {settings?.pfEnabled === false
-                  ? "Disabled"
-                  : `${settings?.pfEmployeeRate ?? 12}% employee + ${settings?.pfEmployerRate ?? 12}% employer on Basic + DA (capped at ₹${Number(settings?.pfWageLimit ?? 15000).toLocaleString("en-IN")})`}
-              </li>
-              <li>
-                <strong>ESI (State Insurance):</strong>{" "}
-                {settings?.esiEnabled === false
-                  ? "Disabled"
-                  : `${settings?.esiEmployeeRate ?? 0.75}% employee + ${settings?.esiEmployerRate ?? 3.25}% employer on Basic + DA + HRA (applicable if ≤ ₹${Number(settings?.esiWageLimit ?? 21000).toLocaleString("en-IN")} and daily wage ≥ ₹${settings?.esiDailyWageThreshold ?? 176})`}
-              </li>
-              <li>
-                <strong>PT (Professional Tax):</strong>{" "}
-                {settings?.ptEnabled
-                  ? `₹${Number(settings?.ptAmount ?? 200).toLocaleString("en-IN")}/month deducted directly from Gross Salary`
-                  : "Disabled"}
-              </li>
-              <li><strong>LOP Deduction:</strong> absent days × (Gross ÷ working days)</li>
-              <li><strong>Loans &amp; Advances:</strong> Loan EMI + Fixed / Salary / Other Advances (auto-deducted)</li>
-              <li><strong>Net = Gross − (Employee PF + Employee ESI + PT + LOP + Loans + Advances)</strong></li>
-              <li><strong>CTC = Gross + Employer PF + Employer ESI</strong></li>
-              <li>Bonus/Incentive can also be adjusted separately after Net (via the gift icon)</li>
-            </ul>
-          }
-          type="info"
-          style={{ marginBottom: 16 }}
-        />
+        <div className="mb-5 rounded-xl border border-[#D4E6FF] bg-[#EAF3FF] p-4 text-[#123B70]">
+          <div className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#123B70]">
+            Payroll Calculation Includes (Live PF &amp; ESI Configuration)
+          </div>
+          <ul className="m-0 space-y-1.5 pl-4 text-xs leading-relaxed text-slate-700">
+            <li>
+              <strong className="text-[#123B70]">Gross Salary =</strong> Basic ({settings?.basicRate ?? 50}%) + DA + HRA ({settings?.hraRate ?? 30}%)
+              {Number(settings?.travelAllowanceRate || 0) > 0 ? ` + Travel (${settings.travelAllowanceRate}%)` : ""}
+              {Number(settings?.otherAllowanceRate || 0) > 0 ? ` + Other (${settings.otherAllowanceRate}%)` : ""} + Allowances + Overtime + Approved Bonus
+            </li>
+            <li>
+              <strong className="text-[#123B70]">PF (Provident Fund):</strong>{" "}
+              {settings?.pfEnabled === false
+                ? "Disabled"
+                : `${settings?.pfEmployeeRate ?? 12}% employee + ${settings?.pfEmployerRate ?? 12}% employer on Basic + DA (capped at ₹${Number(settings?.pfWageLimit ?? 15000).toLocaleString("en-IN")})`}
+            </li>
+            <li>
+              <strong className="text-[#123B70]">ESI (State Insurance):</strong>{" "}
+              {settings?.esiEnabled === false
+                ? "Disabled"
+                : `${settings?.esiEmployeeRate ?? 0.75}% employee + ${settings?.esiEmployerRate ?? 3.25}% employer on Basic + DA + HRA (applicable if ≤ ₹${Number(settings?.esiWageLimit ?? 21000).toLocaleString("en-IN")} and daily wage ≥ ₹${settings?.esiDailyWageThreshold ?? 176})`}
+            </li>
+            <li>
+              <strong className="text-[#123B70]">PT (Professional Tax):</strong>{" "}
+              {settings?.ptEnabled
+                ? `₹${Number(settings?.ptAmount ?? 200).toLocaleString("en-IN")}/month deducted directly from Gross Salary`
+                : "Disabled"}
+            </li>
+            <li><strong className="text-[#123B70]">LOP Deduction:</strong> absent days × (Gross ÷ working days)</li>
+            <li><strong className="text-[#123B70]">Loans &amp; Advances:</strong> Loan EMI + Fixed / Salary / Other Advances (auto-deducted)</li>
+            <li><strong className="text-[#123B70]">Net = Gross − (Employee PF + Employee ESI + PT + LOP + Loans + Advances)</strong></li>
+            <li><strong className="text-[#123B70]">CTC = Gross + Employer PF + Employer ESI</strong></li>
+          </ul>
+        </div>
         <Form form={generateForm} layout="vertical">
-          <Form.Item name="month" label="Month" rules={[{ required: true }]}>
+          <Form.Item name="month" label={<span className="font-semibold text-[#123B70]">Payroll Month</span>} rules={[{ required: true, message: "Please select a month" }]}>
             <DatePicker picker="month" style={{ width: "100%" }} />
           </Form.Item>
-          <Form.Item name="staffIds" label="Staff (leave empty for all)">
-            <Select mode="multiple" placeholder="All staff" allowClear showSearch optionFilterProp="children">
+          <Form.Item name="staffIds" label={<span className="font-semibold text-[#123B70]">Staff (leave empty for all)</span>} style={{ marginBottom: 0 }}>
+            <Select mode="multiple" placeholder="All staff" allowClear showSearch optionFilterProp="children" style={{ width: "100%" }}>
               {staff.map((s) => (
                 <Option key={s.id} value={s.id}>{s.name} ({s.employeeId})</Option>
               ))}

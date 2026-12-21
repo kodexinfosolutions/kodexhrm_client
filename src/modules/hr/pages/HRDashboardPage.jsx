@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import dayjs from "dayjs";
-import { DatePicker, Input, Modal, Skeleton, message } from "antd";
+import { DatePicker, Input, Modal, message } from "antd";
+import { DashboardSkeleton } from "../../../components/Skeletons";
 import {
   approveLeave,
   getAttendance,
@@ -361,7 +362,7 @@ const HRDashboardPage = ({ onNavigate }) => {
   };
 
   if (loading && !dashboard) {
-    return <div className="p-8"><Skeleton active paragraph={{ rows: 14 }} /></div>;
+    return <DashboardSkeleton />;
   }
 
   const monthlyPayroll = payrollDist.total;
@@ -386,19 +387,19 @@ const HRDashboardPage = ({ onNavigate }) => {
   const presentTodayPct = dashboard.totalStaff ? Math.min(100, Math.round((presentTodayFromAttendance / dashboard.totalStaff) * 100)) : 0;
 
   return (
-    <div className="min-h-screen bg-[#f6fafe] text-[#171c1f]">
-      <main className="min-h-screen p-4 pt-4 lg:p-8 lg:pt-6">
-        <div className="mb-10">
-          <div className="mb-8 flex flex-wrap items-start justify-between gap-3">
+    <div className="kodex-content-enter min-h-screen bg-[#F7F9FC] text-[#0F172A]">
+      <main className="min-h-screen p-1 pt-2 lg:p-2">
+        <div className="mb-8">
+          <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-4xl font-extrabold tracking-tight text-[#00152a]">Enterprise HR Overview</h2>
-              <p className="text-[#43474d]">Real-time tracking of workforce attendance, payroll, and operational health.</p>
+              <h2 className="text-3xl font-extrabold tracking-tight text-[#123B70] m-0">Enterprise HR Overview</h2>
+              <p className="text-slate-500 text-sm mt-1 mb-0">Real-time tracking of workforce attendance, payroll, and operational health.</p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => onNavigate?.("hr-payroll")}
-                className="flex items-center gap-1.5 rounded-xl bg-[#00152a] px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:opacity-90 transition-opacity cursor-pointer"
+                className="flex items-center gap-1.5 rounded-xl bg-[#123B70] px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#2878D0] transition-colors cursor-pointer"
               >
                 <span className="material-symbols-outlined text-base">point_of_sale</span>
                 Monthly Payroll
@@ -406,37 +407,112 @@ const HRDashboardPage = ({ onNavigate }) => {
               <button
                 type="button"
                 onClick={() => onNavigate?.("shift-management")}
-                className="flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3.5 py-2 text-xs font-bold text-[#00152a] shadow-sm hover:bg-slate-50 transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 rounded-xl bg-white border border-[#DCE6F2] px-3.5 py-2 text-xs font-bold text-[#123B70] shadow-xs hover:bg-[#EAF3FF] transition-colors cursor-pointer"
               >
-                <span className="material-symbols-outlined text-base text-indigo-600">schedule</span>
+                <span className="material-symbols-outlined text-base text-[#2878D0]">schedule</span>
                 Shift Management
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate?.("bonus-management")}
-                className="flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3.5 py-2 text-xs font-bold text-[#00152a] shadow-sm hover:bg-slate-50 transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 rounded-xl bg-white border border-[#DCE6F2] px-3.5 py-2 text-xs font-bold text-[#123B70] shadow-xs hover:bg-[#EAF3FF] transition-colors cursor-pointer"
               >
-                <span className="material-symbols-outlined text-base text-emerald-600">redeem</span>
+                <span className="material-symbols-outlined text-base text-[#2878D0]">redeem</span>
                 Bonus Management
               </button>
               <DatePicker picker="month" allowClear={false} value={selectedMonth} onChange={(d) => d && setSelectedMonth(d)} />
             </div>
           </div>
 
-          <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
-            <div className="group relative overflow-hidden rounded-xl bg-white p-6 shadow-[0_20px_40px_rgba(1,29,53,0.06)]"><div className="absolute right-4 top-4 opacity-10"><span className="material-symbols-outlined text-6xl">groups</span></div><p className="mb-2 text-sm font-semibold text-[#43474d]">Total Employees</p><div className="flex items-end justify-between"><h3 className="text-4xl font-black text-[#00152a]">{ruleMetrics?.totalEmployees ?? dashboard.totalStaff ?? 0}</h3><span className="rounded-full bg-[#44ddc1]/20 px-2 py-1 text-xs font-bold text-[#00a28c]">{dashboard.pendingPermissions || 0} permissions</span></div></div>
-            <div className="group relative overflow-hidden rounded-xl bg-white p-6 shadow-[0_20px_40px_rgba(1,29,53,0.06)]"><div className="absolute right-4 top-4 opacity-10"><span className="material-symbols-outlined text-6xl">how_to_reg</span></div><p className="mb-2 text-sm font-semibold text-[#43474d]">Present Today</p><div className="flex items-end justify-between"><h3 className="text-4xl font-black text-[#00152a]">{ruleMetrics?.presentToday ?? presentTodayFromAttendance}</h3><div className="h-1.5 w-16 overflow-hidden rounded-full bg-[#e4e9ed]"><div className="h-full bg-[#00152a]" style={{ width: `${presentTodayPct}%` }} /></div></div></div>
-            <div className="group relative overflow-hidden rounded-xl bg-white p-6 shadow-[0_20px_40px_rgba(1,29,53,0.06)]"><div className="absolute right-4 top-4 opacity-10"><span className="material-symbols-outlined text-6xl">pending_actions</span></div><p className="mb-2 text-sm font-semibold text-[#43474d]">Employees on Leave</p><div className="flex items-end justify-between"><h3 className="text-4xl font-black text-[#00152a]">{ruleMetrics?.employeesOnLeave ?? todayApprovedLeaveCount}</h3><span className="rounded-full bg-[#ffdad6] px-2 py-1 text-xs font-bold text-[#ba1a1a]">{leavePriorityLabel}</span></div></div>
-            <div className="group relative overflow-hidden rounded-xl bg-white p-6 shadow-[0_20px_40px_rgba(1,29,53,0.06)]"><div className="absolute right-4 top-4 opacity-10"><span className="material-symbols-outlined text-6xl">payments</span></div><p className="mb-2 text-sm font-semibold text-[#43474d]">Monthly Payroll</p><div className="flex items-end justify-between"><h3 className="text-3xl font-black text-[#00152a]">{monthlyPayrollInr}</h3><span className="text-[10px] font-bold uppercase text-[#43474d]">{daysUntilMonthEnd === null ? selectedMonthLabel : `${daysUntilMonthEnd} days left`}</span></div></div>
+          {/* 4 Primary KPI Cards */}
+          <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="flex h-full flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-[0_4px_16px_rgba(18,59,112,0.05)]">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <p className="m-0 text-xs font-bold uppercase tracking-wider text-slate-500">Total Employees</p>
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#123B70]">
+                  <span className="material-symbols-outlined text-xl">groups</span>
+                </div>
+              </div>
+              <div className="flex items-end justify-between gap-2">
+                <h3 className="m-0 truncate text-3xl font-extrabold text-[#123B70]">{ruleMetrics?.totalEmployees ?? dashboard.totalStaff ?? 0}</h3>
+                <span className="shrink-0 rounded-full bg-[#EAF3FF] px-2.5 py-1 text-[11px] font-bold text-[#2878D0]">
+                  {dashboard.pendingPermissions || 0} permissions
+                </span>
+              </div>
+            </div>
+
+            <div className="flex h-full flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-[0_4px_16px_rgba(18,59,112,0.05)]">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <p className="m-0 text-xs font-bold uppercase tracking-wider text-slate-500">Present Today</p>
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2878D0]">
+                  <span className="material-symbols-outlined text-xl">how_to_reg</span>
+                </div>
+              </div>
+              <div className="flex items-end justify-between gap-3">
+                <h3 className="m-0 truncate text-3xl font-extrabold text-[#123B70]">{ruleMetrics?.presentToday ?? presentTodayFromAttendance}</h3>
+                <div className="mb-1.5 h-2 w-20 shrink-0 overflow-hidden rounded-full bg-[#EAF0F7]">
+                  <div className="h-full rounded-full bg-[#2878D0]" style={{ width: `${presentTodayPct}%` }} />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex h-full flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-[0_4px_16px_rgba(18,59,112,0.05)]">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <p className="m-0 text-xs font-bold uppercase tracking-wider text-slate-500">Employees on Leave</p>
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#123B70]">
+                  <span className="material-symbols-outlined text-xl">pending_actions</span>
+                </div>
+              </div>
+              <div className="flex items-end justify-between gap-2">
+                <h3 className="m-0 truncate text-3xl font-extrabold text-[#123B70]">{ruleMetrics?.employeesOnLeave ?? todayApprovedLeaveCount}</h3>
+                <span className="shrink-0 rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-600">
+                  {leavePriorityLabel}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex h-full flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-[0_4px_16px_rgba(18,59,112,0.05)]">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <p className="m-0 text-xs font-bold uppercase tracking-wider text-slate-500">Monthly Payroll</p>
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#123B70]">
+                  <span className="material-symbols-outlined text-xl">payments</span>
+                </div>
+              </div>
+              <div className="flex items-end justify-between gap-2">
+                <h3 className="m-0 truncate text-2xl font-extrabold text-[#123B70]" title={monthlyPayrollInr}>{monthlyPayrollInr}</h3>
+                <span className="shrink-0 text-[11px] font-bold uppercase text-slate-400">
+                  {daysUntilMonthEnd === null ? selectedMonthLabel : `${daysUntilMonthEnd} days left`}
+                </span>
+              </div>
+            </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-            <div className="rounded-xl bg-white p-4 shadow-sm border border-slate-100"><p className="text-xs font-semibold text-slate-500 mb-1">Absent Today</p><h4 className="text-2xl font-black text-rose-600 m-0">{ruleMetrics?.absentToday ?? dashboard.absentToday ?? 0}</h4></div>
-            <div className="rounded-xl bg-white p-4 shadow-sm border border-slate-100"><p className="text-xs font-semibold text-slate-500 mb-1">Late Arrivals</p><h4 className="text-2xl font-black text-amber-600 m-0">{ruleMetrics?.lateArrivals ?? 0}</h4></div>
-            <div className="rounded-xl bg-white p-4 shadow-sm border border-slate-100"><p className="text-xs font-semibold text-slate-500 mb-1">Overtime Employees</p><h4 className="text-2xl font-black text-indigo-600 m-0">{ruleMetrics?.overtimeEmployees ?? 0}</h4></div>
-            <div className="rounded-xl bg-white p-4 shadow-sm border border-slate-100"><p className="text-xs font-semibold text-slate-500 mb-1">Grace Bonus Eligible</p><h4 className="text-2xl font-black text-emerald-600 m-0">{ruleMetrics?.graceBonusEligibleEmployees ?? 0}</h4></div>
-            <div className="rounded-xl bg-white p-4 shadow-sm border border-slate-100"><p className="text-xs font-semibold text-slate-500 mb-1">Total OT Hours</p><h4 className="text-2xl font-black text-slate-800 m-0">{ruleMetrics?.totalOvertimeHours ?? 0}h</h4></div>
-            <div className="rounded-xl bg-white p-4 shadow-sm border border-slate-100"><p className="text-xs font-semibold text-slate-500 mb-1">Total OT Amount</p><h4 className="text-2xl font-black text-slate-800 m-0">₹{Number(ruleMetrics?.totalOvertimeAmount || 0).toLocaleString("en-IN")}</h4></div>
+          {/* 6 Secondary KPI Cards */}
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
+            <div className="flex h-full flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-[0_2px_10px_rgba(18,59,112,0.04)]">
+              <p className="m-0 mb-2 truncate text-xs font-semibold text-slate-500">Absent Today</p>
+              <h4 className="m-0 truncate text-2xl font-extrabold text-rose-600">{ruleMetrics?.absentToday ?? dashboard.absentToday ?? 0}</h4>
+            </div>
+            <div className="flex h-full flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-[0_2px_10px_rgba(18,59,112,0.04)]">
+              <p className="m-0 mb-2 truncate text-xs font-semibold text-slate-500">Late Arrivals</p>
+              <h4 className="m-0 truncate text-2xl font-extrabold text-amber-600">{ruleMetrics?.lateArrivals ?? 0}</h4>
+            </div>
+            <div className="flex h-full flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-[0_2px_10px_rgba(18,59,112,0.04)]">
+              <p className="m-0 mb-2 truncate text-xs font-semibold text-slate-500">Overtime Employees</p>
+              <h4 className="m-0 truncate text-2xl font-extrabold text-[#2878D0]">{ruleMetrics?.overtimeEmployees ?? 0}</h4>
+            </div>
+            <div className="flex h-full flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-[0_2px_10px_rgba(18,59,112,0.04)]">
+              <p className="m-0 mb-2 truncate text-xs font-semibold text-slate-500">Grace Bonus Eligible</p>
+              <h4 className="m-0 truncate text-2xl font-extrabold text-emerald-600">{ruleMetrics?.graceBonusEligibleEmployees ?? 0}</h4>
+            </div>
+            <div className="flex h-full flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-[0_2px_10px_rgba(18,59,112,0.04)]">
+              <p className="m-0 mb-2 truncate text-xs font-semibold text-slate-500">Total OT Hours</p>
+              <h4 className="m-0 truncate text-2xl font-extrabold text-[#123B70]">{ruleMetrics?.totalOvertimeHours ?? 0}h</h4>
+            </div>
+            <div className="flex h-full flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-[0_2px_10px_rgba(18,59,112,0.04)]">
+              <p className="m-0 mb-2 truncate text-xs font-semibold text-slate-500">Total OT Amount</p>
+              <h4 className="m-0 truncate text-2xl font-extrabold text-[#123B70]">₹{Number(ruleMetrics?.totalOvertimeAmount || 0).toLocaleString("en-IN")}</h4>
+            </div>
           </div>
         </div>
 

@@ -722,58 +722,42 @@ const PFESIPage = () => {
       </div>
 
       {/* Rate Summary */}
-      <div style={shellStyle}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: "var(--primary)" }}>Current Statutory Rates</div>
-          <Tag color="processing" style={{ borderRadius: 999, paddingInline: 10 }}>Live Configuration</Tag>
+      <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-[0_4px_16px_rgba(18,59,112,0.05)]">
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <div className="text-sm font-extrabold text-[#123B70]">Current Statutory Rates</div>
+          <Tag color="blue" style={{ borderRadius: 999, paddingInline: 12, fontWeight: 600 }}>
+            Live Configuration
+          </Tag>
         </div>
-        <Row gutter={[12, 12]} style={{ marginBottom: 12 }}>
-          <Col xs={24} sm={12} md={8} lg={6} xl={4}>
-            <Card size="small" style={cardStyle}>
-              <Statistic title="PF Employee" value={settings.pf.employeeRate} suffix="%" valueStyle={{ color: "#1890ff" }} />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={8} lg={6} xl={4}>
-            <Card size="small" style={cardStyle}>
-              <Statistic title="PF Employer" value={settings.pf.employerRate} suffix="%" valueStyle={{ color: "#1890ff" }} />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={8} lg={6} xl={4}>
-            <Card size="small" style={cardStyle}>
-              <Statistic title="PF Wage Limit" prefix="₹" value={settings.pf.wageLimit} />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={8} lg={6} xl={4}>
-            <Card size="small" style={cardStyle}>
-              <Statistic title="ESI Employee" value={settings.esi.employeeRate} suffix="%" valueStyle={{ color: "#13c2c2" }} />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={8} lg={6} xl={4}>
-            <Card size="small" style={cardStyle}>
-              <Statistic title="ESI Employer" value={settings.esi.employerRate} suffix="%" valueStyle={{ color: "#13c2c2" }} />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={8} lg={6} xl={4}>
-            <Card size="small" style={cardStyle}>
-              <Statistic title="ESI Wage Limit" prefix="₹" value={settings.esi.wageLimit} />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={8} lg={6} xl={4}>
-            <Card size="small" style={cardStyle}>
-              <Statistic title="Basic Rate" value={settings.salaryStructure?.basicRate ?? 50} suffix="%" valueStyle={{ color: "#722ed1" }} />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={8} lg={6} xl={4}>
-            <Card size="small" style={cardStyle}>
-              <Statistic title="HRA Rate" value={settings.salaryStructure?.hraRate ?? 30} suffix="%" valueStyle={{ color: "#eb2f96" }} />
-            </Card>
-          </Col>
-          <Col xs={24} sm={12} md={8} lg={6} xl={4}>
-            <Card size="small" style={cardStyle}>
-              <Statistic title="ESI Daily Threshold" prefix="₹" value={settings.esi?.dailyWageThreshold ?? 176} />
-            </Card>
-          </Col>
-        </Row>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[
+            { label: "PF Employee", value: `${settings.pf.employeeRate}%`, isPct: true },
+            { label: "PF Employer", value: `${settings.pf.employerRate}%`, isPct: true },
+            { label: "PF Wage Limit", value: `₹${Number(settings.pf.wageLimit || 0).toLocaleString("en-IN")}`, isPct: false },
+            { label: "ESI Employee", value: `${settings.esi.employeeRate}%`, isPct: true },
+            { label: "ESI Employer", value: `${settings.esi.employerRate}%`, isPct: true },
+            { label: "ESI Wage Limit", value: `₹${Number(settings.esi.wageLimit || 0).toLocaleString("en-IN")}`, isPct: false },
+            { label: "Basic Rate", value: `${settings.salaryStructure?.basicRate ?? 50}%`, isPct: true },
+            { label: "HRA Rate", value: `${settings.salaryStructure?.hraRate ?? 30}%`, isPct: true },
+            { label: "ESI Daily Threshold", value: `₹${Number(settings.esi?.dailyWageThreshold ?? 176).toLocaleString("en-IN")}`, isPct: false },
+          ].map((item) => (
+            <div
+              key={item.label}
+              className="flex h-full flex-col justify-between rounded-xl border border-[#E6ECF5] bg-[#F7F9FC] p-4 transition-colors hover:border-[#2878D0]/40"
+            >
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                {item.label}
+              </span>
+              <div
+                className={`mt-2 text-2xl font-extrabold ${
+                  item.isPct ? "text-[#2878D0]" : "text-[#123B70]"
+                }`}
+              >
+                {item.value}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       <div style={{ ...shellStyle, marginTop: 14 }}>
@@ -853,101 +837,159 @@ const PFESIPage = () => {
       </div>
 
       {/* Settings Modal */}
-      <Modal title="PF & ESI Rate Configuration" open={settingsModal} onCancel={() => setSettingsModal(false)} onOk={handleSettingsSave} width={600} okText="Save Settings">
-        <Form form={settingsForm} layout="vertical">
-          <Divider orientation="left">Provident Fund (PF)</Divider>
-          <div style={{ fontSize: 12, color: '#1677ff', marginBottom: 12, fontWeight: 500, background: '#f0f5ff', padding: '6px 12px', borderRadius: 6, border: '1px solid #adc6ff' }}>
-            📌 <b>PF Formula:</b> PF Base = <b>Basic Salary + DA</b> | Employee: 12% & Employer: 12% (Capped at Wage Limit)
+      <Modal
+        title={<span className="text-lg font-extrabold text-[#123B70]">PF &amp; ESI Rate Configuration</span>}
+        open={settingsModal}
+        onCancel={() => setSettingsModal(false)}
+        onOk={handleSettingsSave}
+        width={820}
+        centered
+        okText="Save Settings"
+        cancelText="Cancel"
+        styles={{ body: { maxHeight: "72vh", overflowY: "auto", paddingRight: 8 } }}
+      >
+        <Form form={settingsForm} layout="vertical" style={{ marginTop: 8 }}>
+          {/* Provident Fund (PF) */}
+          <div className="mb-4 rounded-xl border border-[#E6ECF5] bg-[#F7F9FC] p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h4 className="m-0 text-sm font-extrabold text-[#123B70]">Provident Fund (PF)</h4>
+              <Form.Item name="pfEnabled" valuePropName="checked" style={{ marginBottom: 0 }}>
+                <Switch checkedChildren="Enabled" unCheckedChildren="Disabled" />
+              </Form.Item>
+            </div>
+            <div className="mb-4 rounded-lg border border-[#D4E6FF] bg-[#EAF3FF] px-3 py-2 text-xs font-medium text-[#123B70]">
+              <b>PF Formula:</b> PF Base = <b>Basic Salary + DA</b> | Employee: 12% &amp; Employer: 12% (Capped at Wage Limit)
+            </div>
+            <Row gutter={[16, 8]}>
+              <Col xs={24} sm={12} md={8}>
+                <Form.Item name="pfEmployeeRate" label="Employee Rate (%)" rules={[{ required: true, message: "Enter PF employee rate" }]}>
+                  <InputNumber min={0} max={100} step={0.5} style={{ width: "100%" }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12} md={8}>
+                <Form.Item name="pfEmployerRate" label="Employer Rate (%)" rules={[{ required: true, message: "Enter PF employer rate" }]}>
+                  <InputNumber min={0} max={100} step={0.5} style={{ width: "100%" }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12} md={8}>
+                <Form.Item name="pfWageLimit" label="Wage Limit (₹)">
+                  <InputNumber min={0} step={1000} style={{ width: "100%" }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12} md={8}>
+                <Form.Item name="pfAdminCharges" label="Admin Charges (%)">
+                  <InputNumber min={0} max={10} step={0.1} style={{ width: "100%" }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12} md={8}>
+                <Form.Item name="pfEdliCharges" label="EDLI Charges (%)">
+                  <InputNumber min={0} max={10} step={0.1} style={{ width: "100%" }} />
+                </Form.Item>
+              </Col>
+            </Row>
           </div>
-          <Form.Item name="pfEnabled" label="PF Enabled" valuePropName="checked">
-            <Switch />
-          </Form.Item>
-          <Space size="large" wrap>
-            <Form.Item name="pfEmployeeRate" label="Employee Rate (%)" rules={[{ required: true }]}>
-              <InputNumber min={0} max={100} step={0.5} />
-            </Form.Item>
-            <Form.Item name="pfEmployerRate" label="Employer Rate (%)" rules={[{ required: true }]}>
-              <InputNumber min={0} max={100} step={0.5} />
-            </Form.Item>
-            <Form.Item name="pfWageLimit" label="Wage Limit (₹)">
-              <InputNumber min={0} step={1000} />
-            </Form.Item>
-            <Form.Item name="pfAdminCharges" label="Admin Charges (%)">
-              <InputNumber min={0} max={10} step={0.1} />
-            </Form.Item>
-            <Form.Item name="pfEdliCharges" label="EDLI Charges (%)">
-              <InputNumber min={0} max={10} step={0.1} />
-            </Form.Item>
-          </Space>
 
-          <Divider orientation="left">ESI (Employee State Insurance)</Divider>
-          <div style={{ fontSize: 12, color: '#08979c', marginBottom: 12, fontWeight: 500, background: '#e6fffb', padding: '6px 12px', borderRadius: 6, border: '1px solid #87e8de' }}>
-            📌 <b>ESI Formula:</b> ESI Base = <b>Basic + DA + HRA</b> | Employee: 0.75% & Employer: 3.25% (Applicable if Gross/Base ≤ Wage Limit)
+          {/* ESI */}
+          <div className="mb-4 rounded-xl border border-[#E6ECF5] bg-[#F7F9FC] p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h4 className="m-0 text-sm font-extrabold text-[#123B70]">ESI (Employee State Insurance)</h4>
+              <Form.Item name="esiEnabled" valuePropName="checked" style={{ marginBottom: 0 }}>
+                <Switch checkedChildren="Enabled" unCheckedChildren="Disabled" />
+              </Form.Item>
+            </div>
+            <div className="mb-4 rounded-lg border border-[#D4E6FF] bg-[#EAF3FF] px-3 py-2 text-xs font-medium text-[#123B70]">
+              <b>ESI Formula:</b> ESI Base = <b>Basic + DA + HRA</b> | Employee: 0.75% &amp; Employer: 3.25% (Applicable if Gross/Base ≤ Wage Limit)
+            </div>
+            <Row gutter={[16, 8]}>
+              <Col xs={24} sm={12} md={6}>
+                <Form.Item name="esiEmployeeRate" label="Employee Rate (%)" rules={[{ required: true, message: "Enter ESI employee rate" }]}>
+                  <InputNumber min={0} max={100} step={0.25} style={{ width: "100%" }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12} md={6}>
+                <Form.Item name="esiEmployerRate" label="Employer Rate (%)" rules={[{ required: true, message: "Enter ESI employer rate" }]}>
+                  <InputNumber min={0} max={100} step={0.25} style={{ width: "100%" }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12} md={6}>
+                <Form.Item name="esiWageLimit" label="Wage Limit (₹)">
+                  <InputNumber min={0} step={1000} style={{ width: "100%" }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12} md={6}>
+                <Form.Item name="esiDailyWageThreshold" label="Daily Threshold (₹)">
+                  <InputNumber min={0} step={1} style={{ width: "100%" }} />
+                </Form.Item>
+              </Col>
+            </Row>
           </div>
-          <Form.Item name="esiEnabled" label="ESI Enabled" valuePropName="checked">
-            <Switch />
-          </Form.Item>
-          <Space size="large" wrap>
-            <Form.Item name="esiEmployeeRate" label="Employee Rate (%)" rules={[{ required: true }]}>
-              <InputNumber min={0} max={100} step={0.25} />
-            </Form.Item>
-            <Form.Item name="esiEmployerRate" label="Employer Rate (%)" rules={[{ required: true }]}>
-              <InputNumber min={0} max={100} step={0.25} />
-            </Form.Item>
-            <Form.Item name="esiWageLimit" label="Wage Limit (₹)">
-              <InputNumber min={0} step={1000} />
-            </Form.Item>
-            <Form.Item name="esiDailyWageThreshold" label="Daily Wage Threshold (₹)">
-              <InputNumber min={0} step={1} />
-            </Form.Item>
-          </Space>
 
-          <Divider orientation="left">Professional Tax (PT)</Divider>
-          <div style={{ fontSize: 12, color: '#722ed1', marginBottom: 12, fontWeight: 500, background: '#f9f0ff', padding: '6px 12px', borderRadius: 6, border: '1px solid #d3adf7' }}>
-            📌 <b>PT Formula:</b> PT = <b>Deducted from Gross Salary</b> (Monthly flat tax deducted directly from employee Gross Salary)
+          {/* Professional Tax (PT) */}
+          <div className="mb-4 rounded-xl border border-[#E6ECF5] bg-[#F7F9FC] p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h4 className="m-0 text-sm font-extrabold text-[#123B70]">Professional Tax (PT)</h4>
+              <Form.Item name="ptEnabled" valuePropName="checked" style={{ marginBottom: 0 }}>
+                <Switch checkedChildren="Enabled" unCheckedChildren="Disabled" />
+              </Form.Item>
+            </div>
+            <div className="mb-4 rounded-lg border border-[#D4E6FF] bg-[#EAF3FF] px-3 py-2 text-xs font-medium text-[#123B70]">
+              <b>PT Formula:</b> PT = <b>Deducted from Gross Salary</b> (Monthly flat tax deducted directly from employee Gross Salary)
+            </div>
+            <Row gutter={[16, 8]}>
+              <Col xs={24} sm={12}>
+                <Form.Item name="ptAmount" label="PT Amount (₹/month) - Deducted from Gross" style={{ marginBottom: 0 }}>
+                  <InputNumber min={0} style={{ width: "100%" }} />
+                </Form.Item>
+              </Col>
+            </Row>
           </div>
-          <Form.Item name="ptEnabled" label="PT Enabled" valuePropName="checked">
-            <Switch />
-          </Form.Item>
-          <Form.Item name="ptAmount" label="PT Amount (₹/month) - Deducted from Gross">
-            <InputNumber min={0} />
-          </Form.Item>
 
-          <Divider orientation="left">Salary Structure & Formulas Summary</Divider>
-          <Alert
-            type="info"
-            showIcon
-            style={{ marginBottom: 16 }}
-            message="Overall Salary & Statutory Calculation Structure"
-            description={
-              <div style={{ fontSize: 12, marginTop: 4, lineHeight: '20px' }}>
-                <div>• <b>Gross Salary:</b> Basic + DA + HRA + Conveyance + Medical + Food + Other Allowances + Bonus</div>
-                <div>• <b>PF (Provident Fund):</b> 12% calculated on <b>Basic Salary + DA</b> (capped at Wage Limit)</div>
-                <div>• <b>ESI (State Insurance):</b> 0.75% calculated on <b>Basic + DA + HRA</b> (applicable if ≤ Wage Limit)</div>
-                <div>• <b>PT (Professional Tax):</b> Flat amount <b>deducted directly from Gross Salary</b></div>
-                <div>• <b>Net Salary (Take Home):</b> Gross Salary - (PF + ESI + PT + TDS + Advances + LOP)</div>
-              </div>
-            }
-          />
-          <Space size="large" wrap>
-            <Form.Item name="basicRate" label="Basic Rate (%)" rules={[{ required: true }]}>
-              <InputNumber min={0} max={100} step={0.5} />
-            </Form.Item>
-            <Form.Item name="hraRate" label="HRA Rate (%)" rules={[{ required: true }]}>
-              <InputNumber min={0} max={100} step={0.5} />
-            </Form.Item>
-            <Form.Item name="travelAllowanceRate" label="Travel Allowance Rate (%)">
-              <InputNumber min={0} max={100} step={0.5} />
-            </Form.Item>
-            <Form.Item name="otherAllowanceRate" label="Other Allowance Rate (%)">
-              <InputNumber min={0} max={100} step={0.5} />
-            </Form.Item>
-          </Space>
+          {/* Salary Structure & Formulas Summary */}
+          <div className="mb-4 rounded-xl border border-[#E6ECF5] bg-[#F7F9FC] p-4">
+            <h4 className="mb-3 text-sm font-extrabold text-[#123B70]">Salary Structure &amp; Formulas Summary</h4>
+            <div className="mb-4 rounded-lg border border-[#D4E6FF] bg-[#EAF3FF] p-3 text-xs leading-5 text-[#123B70]">
+              <div className="mb-1 font-bold">Overall Salary &amp; Statutory Calculation Structure</div>
+              <div>• <b>Gross Salary:</b> Basic + DA + HRA + Conveyance + Medical + Food + Other Allowances + Bonus</div>
+              <div>• <b>PF (Provident Fund):</b> 12% calculated on <b>Basic Salary + DA</b> (capped at Wage Limit)</div>
+              <div>• <b>ESI (State Insurance):</b> 0.75% calculated on <b>Basic + DA + HRA</b> (applicable if ≤ Wage Limit)</div>
+              <div>• <b>PT (Professional Tax):</b> Flat amount <b>deducted directly from Gross Salary</b></div>
+              <div>• <b>Net Salary (Take Home):</b> Gross Salary - (PF + ESI + PT + TDS + Advances + LOP)</div>
+            </div>
+            <Row gutter={[16, 8]}>
+              <Col xs={24} sm={12} md={6}>
+                <Form.Item name="basicRate" label="Basic Rate (%)" rules={[{ required: true, message: "Enter Basic rate" }]}>
+                  <InputNumber min={0} max={100} step={0.5} style={{ width: "100%" }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12} md={6}>
+                <Form.Item name="hraRate" label="HRA Rate (%)" rules={[{ required: true, message: "Enter HRA rate" }]}>
+                  <InputNumber min={0} max={100} step={0.5} style={{ width: "100%" }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12} md={6}>
+                <Form.Item name="travelAllowanceRate" label="Travel Rate (%)">
+                  <InputNumber min={0} max={100} step={0.5} style={{ width: "100%" }} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12} md={6}>
+                <Form.Item name="otherAllowanceRate" label="Other Rate (%)">
+                  <InputNumber min={0} max={100} step={0.5} style={{ width: "100%" }} />
+                </Form.Item>
+              </Col>
+            </Row>
+          </div>
 
-          <Divider orientation="left">Casual Leave (CL) Settings</Divider>
-          <Form.Item name="clLapseMonths" label="CL Lapse Months">
-            <InputNumber min={0} step={1} style={{ width: 200 }} />
-          </Form.Item>
+          {/* Casual Leave */}
+          <div className="rounded-xl border border-[#E6ECF5] bg-[#F7F9FC] p-4">
+            <h4 className="mb-3 text-sm font-extrabold text-[#123B70]">Casual Leave (CL) Settings</h4>
+            <Row gutter={[16, 8]}>
+              <Col xs={24} sm={12}>
+                <Form.Item name="clLapseMonths" label="CL Lapse Months" style={{ marginBottom: 0 }}>
+                  <InputNumber min={0} step={1} style={{ width: "100%" }} />
+                </Form.Item>
+              </Col>
+            </Row>
+          </div>
         </Form>
       </Modal>
 

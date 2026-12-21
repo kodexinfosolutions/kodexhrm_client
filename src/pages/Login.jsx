@@ -1,34 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Form, Input, Button, message } from 'antd'
-import { LockOutlined, MailOutlined } from '@ant-design/icons'
+import { EyeInvisibleOutlined, EyeTwoTone, LockOutlined, MailOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import logo from '../assets/kodex-logo.png'
 import instance from '../utils/axios'
 import { usePermissions } from '../context/PermissionsContext'
-
-// Custom Input wrapper compatible with Ant Design Form.Item
-const CustomLoginInput = ({ icon, type = "text", ...props }) => {
-  return (
-    <div style={styles.inputWrapper}>
-      <span style={styles.inputIcon}>{icon}</span>
-      <div className="white-input-container-custom" style={styles.whiteInputContainer}>
-        {type === "password" ? (
-          <Input.Password
-            {...props}
-            variant="borderless"
-            style={styles.innerWhiteInput}
-          />
-        ) : (
-          <Input
-            {...props}
-            variant="borderless"
-            style={styles.innerWhiteInput}
-          />
-        )}
-      </div>
-    </div>
-  )
-}
 
 const normalizeLoginAssetSrc = (value) => {
   if (!value) return ''
@@ -81,7 +57,7 @@ const Login = () => {
         const resolvedName = (res.data.companyName || res.data.schoolName || '').trim()
         if (resolvedName) setBrandingName(resolvedName)
       } catch {
-        // Silent fallback to default Kodex HRM branding
+        // Silent fallback to default Kodex Infosolutions branding
       }
     }
     loadPublicBranding()
@@ -100,7 +76,6 @@ const Login = () => {
       // Staff-linked users should carry staff context into the dashboard session.
       if (user.role === 'STAFF' || user.role === 'TEACHER' || user.role === 'PRINCIPAL' || user.role === 'TRANSPORT_MANAGER') {
         try {
-          // Staff list works if user has staff:read permission
           const staffRes = await instance.get('/staff')
           const staffList = Array.isArray(staffRes.data) ? staffRes.data : staffRes.data?.data || []
           const myStaff = staffList.find(s => s.email === user.email)
@@ -109,13 +84,11 @@ const Login = () => {
             user.designation = myStaff.designation
           }
         } catch {
-          // Fallback: check own leave applications (auto-filtered to current user)
           try {
             const leaveRes = await instance.get('/hr/leave/applications', { params: { limit: 1 } })
             const leaves = Array.isArray(leaveRes.data) ? leaveRes.data : leaveRes.data?.data || []
             if (leaves[0]?.staffId) user.staffId = leaves[0].staffId
           } catch {}
-          // Also try permissions
           if (!user.staffId) {
             try {
               const permRes = await instance.get('/hr/permission', { params: { limit: 1 } })
@@ -138,392 +111,194 @@ const Login = () => {
   }
 
   return (
-    <div style={styles.wrapper}>
-      {/* Target and override global Ant Design input styles locally inside the custom white input container */}
+    <div
+      className="relative min-h-screen w-full bg-[#06080D] overflow-hidden flex flex-col lg:flex-row items-stretch justify-between p-6 sm:p-10 md:p-16 gap-10"
+      style={{
+        backgroundImage:
+          'radial-gradient(circle at 75% 45%, rgba(40, 120, 208, 0.24) 0%, transparent 48%), radial-gradient(circle at 20% 75%, rgba(56, 189, 248, 0.14) 0%, transparent 42%)',
+      }}
+    >
       <style>{`
-        .white-input-container-custom > .ant-input {
-          border: none !important;
-          background: transparent !important;
-          box-shadow: none !important;
-          height: 100% !important;
-          padding: 0 16px !important; 
-        }
-        .white-input-container-custom .ant-input-affix-wrapper {
-          border: none !important;
-          background: transparent !important;
-          box-shadow: none !important;
-          width: 100% !important;
-          height: 100% !important;
-          padding: 0 16px !important;
-          display: flex !important;
-          align-items: center !important;
-        }
-        .white-input-container-custom .ant-input-affix-wrapper .ant-input {
-          border: none !important;
-          background: transparent !important;
-          box-shadow: none !important;
-          height: 100% !important;
-          padding: 0 !important; 
-        }
-        .white-input-container-custom .ant-input-affix-wrapper:focus,
-        .white-input-container-custom .ant-input-affix-wrapper-focused {
-          border: none !important;
-          background: transparent !important;
+        .kodex-dark-input.ant-input-affix-wrapper,
+        .kodex-dark-input.ant-input {
+          background: rgba(255, 255, 255, 0.08) !important;
+          border: 1px solid rgba(255, 255, 255, 0.14) !important;
+          border-radius: 999px !important;
+          color: #ffffff !important;
+          height: 46px !important;
+          padding: 0 18px !important;
           box-shadow: none !important;
         }
-        /* Custom styling inside white container for smooth cursor and placeholder alignment */
-        .white-input-container-custom .ant-input::placeholder {
-          color: #94a3b8 !important;
+        .kodex-dark-input.ant-input-affix-wrapper:hover,
+        .kodex-dark-input.ant-input-affix-wrapper-focused,
+        .kodex-dark-input.ant-input-affix-wrapper:focus-within {
+          border-color: #2878D0 !important;
+          background: rgba(255, 255, 255, 0.11) !important;
+          box-shadow: 0 0 0 2px rgba(40, 120, 208, 0.25) !important;
+        }
+        .kodex-dark-input input.ant-input {
+          background: transparent !important;
+          color: #ffffff !important;
+          border: none !important;
+          box-shadow: none !important;
+          font-size: 14px !important;
+        }
+        .kodex-dark-input input.ant-input::placeholder {
+          color: rgba(255, 255, 255, 0.45) !important;
+        }
+        .kodex-dark-input .ant-input-prefix,
+        .kodex-dark-input .ant-input-password-icon {
+          color: rgba(255, 255, 255, 0.6) !important;
         }
       `}</style>
 
-      {/* Left branding panel */}
-      <div style={styles.leftPanel}>
-        <div style={styles.brandContent}>
+      {/* Full-Screen Flowing Wave Graphics */}
+      <svg
+        className="pointer-events-none absolute inset-0 w-full h-full opacity-95"
+        viewBox="0 0 1440 800"
+        preserveAspectRatio="none"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <defs>
+          <linearGradient id="waveBlue1" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#0D2C54" stopOpacity="0.25" />
+            <stop offset="45%" stopColor="#2878D0" stopOpacity="0.75" />
+            <stop offset="80%" stopColor="#38BDF8" stopOpacity="0.45" />
+            <stop offset="100%" stopColor="#123B70" stopOpacity="0.15" />
+          </linearGradient>
+          <linearGradient id="waveBlue2" x1="0%" y1="50%" x2="100%" y2="50%">
+            <stop offset="0%" stopColor="#123B70" stopOpacity="0.18" />
+            <stop offset="50%" stopColor="#1E5AA8" stopOpacity="0.55" />
+            <stop offset="100%" stopColor="#0A192F" stopOpacity="0.12" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M -80 480 C 220 350, 520 620, 880 450 C 1120 330, 1280 410, 1520 350 L 1520 620 C 1220 530, 960 690, 660 570 C 360 450, 140 630, -80 560 Z"
+          fill="url(#waveBlue2)"
+        />
+        <path
+          d="M -60 500 C 240 380, 540 600, 900 440 C 1140 330, 1300 400, 1500 360"
+          fill="none"
+          stroke="url(#waveBlue1)"
+          strokeWidth="2.5"
+        />
+        <path
+          d="M -60 540 C 260 440, 560 645, 920 485 C 1160 380, 1320 445, 1500 405"
+          fill="none"
+          stroke="#38BDF8"
+          strokeOpacity="0.35"
+          strokeWidth="1.5"
+        />
+      </svg>
+
+      {/* Full-Screen Dark Layout */}
+      <div className="relative z-10 w-full max-w-7xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-12 my-auto">
+
+        {/* Left Section: Logo + WELCOME! + HRM Description */}
+        <div className="relative z-10 flex-1 flex flex-col justify-between py-2">
+          <div>
+            <div className="inline-flex items-center justify-center bg-white rounded-xl px-4 py-2.5 shadow-lg mb-12 sm:mb-16">
+              <img
+                src={brandingLogo || logo}
+                alt={brandingName || 'Kodex Infosolutions'}
+                className="h-9 sm:h-10 w-auto object-contain"
+                onError={(e) => {
+                  if (e.currentTarget.src !== logo) {
+                    e.currentTarget.src = logo
+                  }
+                }}
+              />
+            </div>
+
+            <h1 className="text-4xl sm:text-5xl md:text-[54px] font-black tracking-tight text-white mb-4 leading-none">
+              WELCOME !
+            </h1>
+            <p className="text-sm sm:text-base text-slate-300/85 max-w-md leading-relaxed">
+              Streamline workforce attendance, multi-shift scheduling, statutory compliance, and payroll administration in one unified platform.
+            </p>
+          </div>
+
+          <div className="hidden lg:block pt-12">
+            <p className="text-[11px] uppercase tracking-[0.2em] text-[#38BDF8] font-bold mb-1">
+              {brandingName || 'Kodex HRM'}
+            </p>
+            <p className="text-xs text-slate-400">
+              Developed by Kodex Infosolutions • © 2026 All Rights Reserved.
+            </p>
+          </div>
+        </div>
+
+        {/* Right Section: Dark Glassmorphism Login Card */}
+        <div className="relative z-10 w-full lg:w-[420px] shrink-0 flex items-center justify-center">
           <div
+            className="w-full min-h-[450px] flex flex-col justify-center rounded-[24px] p-8 sm:p-10 border border-white/15"
             style={{
-              width: 240,
-              height: 84,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 24px',
-              backgroundColor: '#ffffff',
-              borderRadius: '14px',
-              padding: '12px 22px',
-              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.18)',
+              background: 'rgba(18, 22, 31, 0.66)',
+              backdropFilter: 'blur(24px)',
+              WebkitBackdropFilter: 'blur(24px)',
+              boxShadow: '0 24px 64px rgba(0, 0, 0, 0.6)',
             }}
           >
-            <img
-              src={brandingLogo || logo}
-              alt={brandingName || 'Kodex Infosolutions'}
-              style={styles.logo}
-              onError={(e) => {
-                if (e.currentTarget.src !== logo) {
-                  e.currentTarget.src = logo
-                }
-              }}
-            />
-          </div>
-          <h1 style={styles.brandTitle}>{brandingName || 'Kodex HRM'}</h1>
-          <p style={styles.brandSubtitle}>DEVELOPED BY KODEX INFOSOLUTIONS</p>
-          <p style={styles.brandDesc}>
-            A comprehensive digital platform for workforce lifecycle, multi-shift scheduling, automated biometric attendance, statutory compliance, and payroll administration.
-          </p>
-        </div>
-
-        {/* Custom School Building Outline SVG */}
-        <div style={styles.schoolSvgContainer}>
-          <svg viewBox="-10 0 420 200" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
-            {/* Ground line */}
-            <line x1="10" y1="180" x2="390" y2="180" stroke="#4ba4e3" strokeWidth="1" strokeLinecap="round" opacity="0.4" />
-            
-            {/* Left wing base */}
-            <rect x="50" y="110" width="110" height="70" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            {/* Right wing base */}
-            <rect x="240" y="110" width="110" height="70" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            {/* Center tower base */}
-            <rect x="160" y="80" width="80" height="100" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            
-            {/* Central Gable/Roof */}
-            <polygon points="160,80 200,45 240,80" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            {/* Flag pole & flag */}
-            <line x1="200" y1="45" x2="200" y2="20" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <path d="M200,20 Q208,23 215,20 L215,30 Q208,33 200,30 Z" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            
-            {/* Clock circle */}
-            <circle cx="200" cy="65" r="10" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="200" y1="65" x2="200" y2="60" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="200" y1="65" x2="205" y2="65" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-
-            {/* Arched main door */}
-            <path d="M188,180 L188,150 A12,12 0 0 1 212,150 L212,180 Z" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="200" y1="140" x2="200" y2="180" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-
-            {/* Steps */}
-            <rect x="180" y="180" width="40" height="4" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <rect x="176" y="184" width="48" height="4" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-
-            {/* Left wing windows */}
-            {/* Top row (3 windows) */}
-            <rect x="65" y="120" width="18" height="22" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="74" y1="120" x2="74" y2="142" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-            <line x1="65" y1="131" x2="83" y2="131" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-
-            <rect x="96" y="120" width="18" height="22" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="105" y1="120" x2="105" y2="142" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-            <line x1="96" y1="131" x2="114" y2="131" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-
-            <rect x="127" y="120" width="18" height="22" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="136" y1="120" x2="136" y2="142" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-            <line x1="127" y1="131" x2="145" y2="131" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-
-            {/* Bottom row (3 windows) */}
-            <rect x="65" y="150" width="18" height="22" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="74" y1="150" x2="74" y2="172" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-            <line x1="65" y1="161" x2="83" y2="161" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-
-            <rect x="96" y="150" width="18" height="22" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="105" y1="150" x2="105" y2="172" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-            <line x1="96" y1="161" x2="114" y2="161" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-
-            <rect x="127" y="150" width="18" height="22" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="136" y1="150" x2="136" y2="172" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-            <line x1="127" y1="161" x2="145" y2="161" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-
-            {/* Right wing windows */}
-            {/* Top row (3 windows) */}
-            <rect x="255" y="120" width="18" height="22" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="264" y1="120" x2="264" y2="142" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-            <line x1="255" y1="131" x2="273" y2="131" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-
-            <rect x="286" y="120" width="18" height="22" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="295" y1="120" x2="295" y2="142" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-            <line x1="286" y1="131" x2="304" y2="131" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-
-            <rect x="317" y="120" width="18" height="22" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="326" y1="120" x2="326" y2="142" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-            <line x1="317" y1="131" x2="335" y2="131" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-
-            {/* Bottom row (3 windows) */}
-            <rect x="255" y="150" width="18" height="22" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="264" y1="150" x2="264" y2="172" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-            <line x1="255" y1="161" x2="273" y2="161" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-
-            <rect x="286" y="150" width="18" height="22" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="295" y1="150" x2="295" y2="172" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-            <line x1="286" y1="161" x2="304" y2="161" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-
-            <rect x="317" y="150" width="18" height="22" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="326" y1="150" x2="326" y2="172" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-            <line x1="317" y1="161" x2="335" y2="161" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-
-            {/* Center tower windows */}
-            <rect x="175" y="95" width="10" height="22" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="180" y1="95" x2="180" y2="117" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-            <rect x="215" y="95" width="10" height="22" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="220" y1="95" x2="220" y2="117" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-
-            <rect x="175" y="122" width="10" height="22" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="180" y1="122" x2="180" y2="144" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-            <rect x="215" y="122" width="10" height="22" fill="none" stroke="#4ba4e3" strokeWidth="1" opacity="0.4" />
-            <line x1="220" y1="122" x2="220" y2="144" stroke="#4ba4e3" strokeWidth="0.7" opacity="0.4" />
-
-            {/* Tree Left */}
-            <path d="M 25,180 L 25,160 M 25,160 C 15,160 10,145 25,135 C 20,120 35,110 40,125 C 45,115 55,120 50,135 C 60,140 55,160 25,160" fill="none" stroke="#4ba4e3" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" opacity="0.4" />
-            {/* Tree Right */}
-            <path d="M 375,180 L 375,160 M 375,160 C 365,160 360,145 375,135 C 370,120 385,110 390,125 C 395,115 405,120 400,135 C 410,140 405,160 375,160" fill="none" stroke="#4ba4e3" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" opacity="0.4" />
-          </svg>
-        </div>
-      </div>
-
-      {/* Right login form */}
-      <div style={styles.rightPanel}>
-        <div style={styles.formContainer}>
-          <div style={{ marginBottom: 40 }}>
-            <h2 style={styles.formTitle}>Welcome back</h2>
-            <p style={styles.formSubtitle}>Sign in to continue to your dashboard</p>
-          </div>
-
-          <Form layout="vertical" onFinish={onFinish} size="large">
-            <Form.Item
-              name="email"
-              rules={[{ required: true, message: 'Please enter your email' }]}
-            >
-              <CustomLoginInput
-                icon={<MailOutlined />}
-                placeholder="Email Address"
-              />
-            </Form.Item>
-
-            <Form.Item
-              name="password"
-              rules={[{ required: true, message: 'Please enter your password' }]}
-            >
-              <CustomLoginInput
-                icon={<LockOutlined />}
-                type="password"
-                placeholder="Password"
-              />
-            </Form.Item>
-
-            <Button
-              type="primary"
-              htmlType="submit"
-              block
-              style={styles.primaryBtn}
-            >
-              Sign In
-            </Button>
-          </Form>
-
-          <div style={{ marginTop: 32, textAlign: 'center' }}>
-            <p style={{ margin: 0, fontSize: '12px', color: '#64748b', fontWeight: 500 }}>
-              Developed by Kodex Infosolutions
+            <h2 className="text-2xl font-bold text-white text-center mb-1">
+              Sign in
+            </h2>
+            <p className="text-xs text-slate-400 text-center mb-7">
+              Access your Kodex HRM workspace
             </p>
-            <p style={{ margin: '4px 0 0', fontSize: '11px', color: '#94a3b8' }}>
-              © 2026 Kodex Infosolutions. All Rights Reserved.
-            </p>
+
+            <Form layout="vertical" onFinish={onFinish} requiredMark={false}>
+              <Form.Item
+                name="email"
+                label={<span className="text-xs font-medium text-slate-300">Email Address</span>}
+                rules={[{ required: true, message: 'Please enter your email' }]}
+              >
+                <Input
+                  className="kodex-dark-input"
+                  prefix={<MailOutlined />}
+                  placeholder="admin@hr.com"
+                  autoComplete="email"
+                />
+              </Form.Item>
+
+              <Form.Item
+                name="password"
+                label={<span className="text-xs font-medium text-slate-300">Password</span>}
+                rules={[{ required: true, message: 'Please enter your password' }]}
+              >
+                <Input.Password
+                  className="kodex-dark-input"
+                  prefix={<LockOutlined />}
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  iconRender={(visible) => (visible ? <EyeTwoTone twoToneColor="#38BDF8" /> : <EyeInvisibleOutlined />)}
+                />
+              </Form.Item>
+
+              <Form.Item style={{ marginTop: 28, marginBottom: 4 }}>
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  loading={submitting}
+                  block
+                  style={{
+                    height: 46,
+                    borderRadius: 999,
+                    background: 'linear-gradient(135deg, #123B70 0%, #2878D0 100%)',
+                    border: 'none',
+                    fontWeight: 700,
+                    fontSize: 15,
+                    boxShadow: '0 10px 24px rgba(40, 120, 208, 0.35)',
+                  }}
+                >
+                  {submitting ? 'Signing in...' : 'Sign In'}
+                </Button>
+              </Form.Item>
+            </Form>
           </div>
         </div>
       </div>
     </div>
   )
-}
-
-const styles = {
-  wrapper: {
-    display: 'flex',
-    minHeight: '100vh',
-    fontFamily: "'Public Sans', sans-serif",
-  },
-  leftPanel: {
-    flex: '0 0 45%',
-    background: 'linear-gradient(180deg, #001f3f 0%, #001224 100%)',
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-    overflow: 'hidden',
-    padding: '48px 24px 48px 24px',
-  },
-  brandContent: {
-    position: 'relative',
-    zIndex: 1,
-    textAlign: 'center',
-    maxWidth: 420,
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    transform: 'translateY(-20px)', // subtle upward nudge for perfect visual balance
-  },
-  logoWrapper: {
-    width: 180,
-    height: 100,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    margin: '0 auto 24px',
-  },
-  logo: {
-    height: '100%',
-    maxWidth: '100%',
-    width: 'auto',
-    objectFit: 'contain',
-  },
-  brandTitle: {
-    fontFamily: "'Manrope', sans-serif",
-    fontSize: '26px',
-    fontWeight: 800,
-    color: '#fff',
-    margin: '0 0 16px',
-    lineHeight: 1.3,
-    letterSpacing: '-0.02em',
-  },
-  brandSubtitle: {
-    fontSize: '11px',
-    textTransform: 'uppercase',
-    letterSpacing: '2.5px',
-    color: '#38bdf8', // beautiful light blue text
-    fontWeight: 800,
-    margin: '0 0 24px',
-  },
-  brandDesc: {
-    color: 'rgba(255,255,255,0.7)',
-    fontSize: '13px',
-    lineHeight: 1.6,
-    margin: 0,
-    fontWeight: 400,
-    maxWidth: '360px',
-  },
-  schoolSvgContainer: {
-    position: 'absolute',
-    bottom: '-8px',
-    left: '50%',
-    transform: 'translateX(-50%)',
-    width: '100%',
-    maxWidth: '380px',
-    opacity: 0.85,
-    pointerEvents: 'none',
-  },
-  rightPanel: {
-    flex: 1,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    background: '#f8fafc',
-    padding: '48px 24px',
-  },
-  formContainer: {
-    width: '100%',
-    maxWidth: 380,
-  },
-  formTitle: {
-    fontFamily: "'Manrope', sans-serif",
-    fontSize: 32,
-    fontWeight: 800,
-    color: '#051d38',
-    margin: '0 0 8px',
-    letterSpacing: '-0.02em',
-  },
-  formSubtitle: {
-    color: '#475569',
-    fontSize: 14,
-    margin: 0,
-  },
-  inputWrapper: {
-    display: 'flex',
-    alignItems: 'center',
-    backgroundColor: '#eaeef2',
-    borderRadius: '16px',
-    padding: '8px',
-    width: '100%',
-    height: '62px',
-    gap: '10px',
-  },
-  inputIcon: {
-    fontSize: '20px',
-    color: '#475569',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: '12px',
-    marginRight: '4px',
-    flexShrink: 0,
-  },
-  whiteInputContainer: {
-    flex: 1,
-    height: '46px',
-    backgroundColor: '#ffffff',
-    borderRadius: '12px',
-    display: 'flex',
-    alignItems: 'center',
-    overflow: 'hidden',
-  },
-  innerWhiteInput: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: 'transparent',
-    border: 'none',
-    boxShadow: 'none',
-    padding: '0 16px',
-    fontSize: '14px',
-    color: '#0f172a',
-  },
-  primaryBtn: {
-    background: '#051c33',
-    borderColor: '#051c33',
-    color: 'white',
-    borderRadius: '16px',
-    fontFamily: "'Manrope', sans-serif",
-    fontWeight: 700,
-    fontSize: 15,
-    height: 52,
-    marginTop: 16,
-    boxShadow: '0 4px 12px rgba(5, 28, 51, 0.15)',
-    transition: 'all 0.3s ease',
-  },
 }
 
 export default Login

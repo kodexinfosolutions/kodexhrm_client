@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import * as XLSX from "xlsx";
 import { exportToCSV } from "../../../utils/exportCsv";
+import { TablePageSkeleton, useDelayedLoading } from "../../../components/Skeletons";
 import {
   Card,
   Table,
@@ -250,6 +251,7 @@ const StatCard = ({ title, value, icon, color }) => (
 const StaffManagementPage = () => {
   const [staff, setStaff] = useState([]);
   const [loading, setLoading] = useState(false);
+  const showSkeleton = useDelayedLoading(loading && staff.length === 0);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState(null);
   const [detailModal, setDetailModal] = useState(false);
@@ -1094,6 +1096,7 @@ const StaffManagementPage = () => {
         </Space>
       ),
       width: 240,
+      fixed: "left",
     },
     {
       title: "Job & Department",
@@ -1233,7 +1236,6 @@ const StaffManagementPage = () => {
     {
       title: "Actions",
       key: "actions",
-      fixed: "right",
       width: 170,
       render: (_, record) => (
         <Space size={4}>
@@ -1281,8 +1283,12 @@ const StaffManagementPage = () => {
     },
   ];
 
+  if (showSkeleton) {
+    return <TablePageSkeleton kpiCount={4} rows={6} />;
+  }
+
   return (
-    <div style={{ maxWidth: 1600, margin: "0 auto" }}>
+    <div className="kodex-content-enter" style={{ maxWidth: 1600, margin: "0 auto" }}>
       {/* Header Profile Section */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24, gap: 16, flexWrap: "wrap" }}>
         <div>
@@ -1311,8 +1317,9 @@ const StaffManagementPage = () => {
                 padding: "0 20px",
                 fontWeight: 700,
                 borderRadius: 12,
-                borderColor: "#4f46e5",
-                color: "#4f46e5",
+                borderColor: "#2878D0",
+                color: "#123B70",
+                backgroundColor: "#EAF3FF",
               }}
             >
               Bulk Upload CSV
@@ -1326,9 +1333,10 @@ const StaffManagementPage = () => {
                 height: 46,
                 padding: "0 24px",
                 fontWeight: 700,
-                backgroundColor: "#4f46e5",
+                backgroundColor: "#123B70",
+                borderColor: "#123B70",
                 borderRadius: 12,
-                boxShadow: "0 4px 12px rgba(79, 70, 229, 0.25)",
+                boxShadow: "0 4px 12px rgba(18, 59, 112, 0.22)",
               }}
             >
               Create Staff
@@ -1462,7 +1470,7 @@ const StaffManagementPage = () => {
           rowKey="id"
           loading={loading}
           pagination={{ pageSize: 15, showTotal: (total) => `Total ${total} employees` }}
-          scroll={{ x: 1200 }}
+          scroll={{ x: "max-content" }}
         />
       </Card>
 

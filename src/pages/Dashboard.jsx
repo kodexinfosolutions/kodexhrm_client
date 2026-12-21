@@ -33,6 +33,7 @@ const ExpenseManagementPage = lazy(() => import("../modules/hr/pages/ExpenseMana
 
 import { getAdminSettings } from "../modules/settings/settings.service";
 import { hasPermission, PERMISSIONS, getCurrentUser } from "../utils/permissions";
+import { PageSuspenseSkeleton } from "../components/Skeletons";
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -49,6 +50,7 @@ const Dashboard = () => {
     "statutory-group": true,
   });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [adminSettings, setAdminSettings] = useState(null);
   const currentUser = getCurrentUser();
   const displayName = currentUser?.name || currentUser?.email || "HR Administrator";
@@ -223,17 +225,17 @@ const Dashboard = () => {
             onClick={() => toggleGroup(link.key)}
             className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center gap-3 transition-all text-sm ${
               groupActive
-                ? "bg-slate-800 text-indigo-400 font-semibold"
-                : "text-slate-400 hover:text-white hover:bg-slate-800"
+                ? "bg-[#EAF3FF] text-[#123B70] font-semibold"
+                : "text-slate-600 hover:text-[#123B70] hover:bg-[#EAF3FF]/60"
             }`}
           >
-            <span className={`material-symbols-outlined text-lg ${groupActive ? "text-indigo-400" : ""}`}>
+            <span className={`material-symbols-outlined text-lg ${groupActive ? "text-[#2878D0]" : "text-slate-500"}`}>
               {link.icon}
             </span>
             {!collapsed && (
               <>
                 <span className="tracking-tight font-medium flex-1 text-sm">{link.label}</span>
-                <span className="material-symbols-outlined text-sm text-slate-500">
+                <span className="material-symbols-outlined text-sm text-slate-400">
                   {isExpanded ? "expand_less" : "expand_more"}
                 </span>
               </>
@@ -241,24 +243,27 @@ const Dashboard = () => {
           </button>
 
           {isExpanded && (
-            <div className={`mt-1 space-y-0.5 border-l-2 border-slate-700 pl-2 ${collapsed ? "ml-1" : "ml-4"}`}>
+            <div className={`mt-1 space-y-0.5 border-l-2 border-[#D4E6FF] pl-2 ${collapsed ? "ml-1" : "ml-4"}`}>
               {link.children.map((child) => {
                 if (!child.permission) return null;
                 const isActive = selectedKey === child.key;
                 return (
                   <button
                     key={child.key}
-                    onClick={() => setSelectedKey(child.key)}
+                    onClick={() => {
+                      setSelectedKey(child.key);
+                      setMobileMenuOpen(false);
+                    }}
                     className={`w-full text-left px-3 py-2 rounded-lg flex items-center gap-2.5 transition-all text-xs font-medium ${
                       isActive
-                        ? "bg-indigo-600 text-white font-semibold shadow-sm"
-                        : "text-slate-400 hover:text-white hover:bg-slate-800/80"
+                        ? "bg-[#123B70] text-white font-semibold"
+                        : "text-slate-600 hover:text-[#123B70] hover:bg-[#EAF3FF]"
                     }`}
                   >
                     <span className="material-symbols-outlined text-[15px]">{child.icon}</span>
                     {!collapsed && <span>{child.label}</span>}
                     {isActive && !collapsed && (
-                      <span className="ml-auto w-1.5 h-1.5 rounded-full bg-white shrink-0" />
+                      <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#44ddc1] shrink-0" />
                     )}
                   </button>
                 );
@@ -273,14 +278,17 @@ const Dashboard = () => {
     return (
       <button
         key={link.key}
-        onClick={() => setSelectedKey(link.key)}
+        onClick={() => {
+          setSelectedKey(link.key);
+          setMobileMenuOpen(false);
+        }}
         className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center gap-3 transition-all text-sm mb-1 ${
           isActive
-            ? "bg-indigo-600 text-white font-semibold shadow-md shadow-indigo-600/25"
-            : "text-slate-400 hover:text-white hover:bg-slate-800"
+            ? "bg-[#123B70] text-white font-semibold"
+            : "text-slate-600 hover:text-[#123B70] hover:bg-[#EAF3FF]"
         }`}
       >
-        <span className="text-lg material-symbols-outlined">{link.icon}</span>
+        <span className={`text-lg material-symbols-outlined ${isActive ? "text-white" : "text-slate-500"}`}>{link.icon}</span>
         {!collapsed && <span className="font-medium">{link.label}</span>}
       </button>
     );
@@ -337,7 +345,7 @@ const Dashboard = () => {
   };
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex min-h-screen bg-[#F7F9FC]">
       <Sidebar
         sidebarLinks={sidebarLinks}
         renderSidebarItem={renderSidebarItem}
@@ -348,14 +356,23 @@ const Dashboard = () => {
         userRole={userRole}
         collapsed={sidebarCollapsed}
         setCollapsed={setSidebarCollapsed}
+        mobileOpen={mobileMenuOpen}
+        setMobileOpen={setMobileMenuOpen}
         companyLogo={companyLogo}
         companyName={companyName}
       />
 
-      <div className={`flex-1 flex flex-col min-h-screen transition-all duration-200 ${sidebarCollapsed ? "ml-16" : "ml-64"}`}>
+      <div className={`flex-1 min-w-0 flex flex-col min-h-screen transition-all duration-200 ml-0 ${sidebarCollapsed ? "md:ml-16" : "md:ml-64"}`}>
         {/* Top Header */}
-        <header className={`fixed top-0 right-0 ${sidebarCollapsed ? "left-16" : "left-64"} h-16 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200 shadow-sm flex items-center justify-between px-8 transition-all duration-200`}>
-          <div className="flex items-center gap-3">
+        <header className={`fixed top-0 right-0 left-0 ${sidebarCollapsed ? "md:left-16" : "md:left-64"} h-16 z-30 bg-white/95 backdrop-blur-md border-b border-[#E6ECF5] flex items-center justify-between px-4 md:px-8 transition-all duration-200`}>
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              className="md:hidden p-2 rounded-lg text-[#123B70] hover:bg-[#EAF3FF] transition-colors"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+            >
+              <span className="material-symbols-outlined text-xl">menu</span>
+            </button>
             {companyLogo && (
               <img
                 src={companyLogo}
@@ -364,10 +381,10 @@ const Dashboard = () => {
               />
             )}
             <div>
-              <span className="text-xs uppercase tracking-wider font-extrabold text-indigo-600">
+              <span className="text-[11px] uppercase tracking-wider font-extrabold text-[#2878D0]">
                 {companyName}
               </span>
-              <div className="text-sm font-semibold text-slate-800">
+              <div className="text-sm font-bold text-[#123B70] truncate">
                 {sidebarLinks.flatMap(l => l.children ? l.children : [l]).find(l => l.key === selectedKey)?.label || "HR Management"}
               </div>
             </div>
@@ -375,14 +392,14 @@ const Dashboard = () => {
 
           <div className="flex items-center gap-4">
             <div className="text-right hidden sm:block">
-              <div className="text-xs font-bold text-slate-800">{displayName}</div>
-              <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">{userRole}</div>
+              <div className="text-xs font-bold text-[#123B70]">{displayName}</div>
+              <div className="text-[10px] uppercase font-bold text-[#2878D0] tracking-wider">{userRole}</div>
             </div>
 
             <Dropdown menu={{ items: userMenu, onClick: onUserMenuClick }} trigger={["click"]} placement="bottomRight">
               <Avatar
-                size={40}
-                style={{ backgroundColor: "#4f46e5", color: "#ffffff", fontWeight: 700, cursor: "pointer" }}
+                size={38}
+                style={{ backgroundColor: "#123B70", color: "#ffffff", fontWeight: 700, cursor: "pointer" }}
                 icon={<UserOutlined />}
               >
                 {displayName.charAt(0).toUpperCase()}
@@ -392,20 +409,14 @@ const Dashboard = () => {
         </header>
 
         {/* Main Content Area */}
-        <main className="flex-1 p-6 md:p-8 mt-16 max-w-7xl mx-auto w-full flex flex-col justify-between">
-          <div>
-            <Suspense
-              fallback={
-                <div className="flex items-center justify-center py-24">
-                  <Spin size="large" />
-                </div>
-              }
-            >
+        <main className="flex-1 p-4 md:p-7 mt-16 max-w-7xl mx-auto w-full flex flex-col justify-between">
+          <div className="kodex-content-enter">
+            <Suspense fallback={<PageSuspenseSkeleton />}>
               {renderContent()}
             </Suspense>
           </div>
-          <footer className="mt-12 pt-6 pb-2 border-t border-slate-200/80 text-center text-xs text-slate-500">
-            <p className="font-semibold text-slate-600">Kodex HRM — Developed by Kodex Infosolutions</p>
+          <footer className="mt-12 pt-6 pb-2 border-t border-[#E6ECF5] text-center text-xs text-slate-500">
+            <p className="font-semibold text-[#123B70]">Kodex HRM — Developed by Kodex Infosolutions</p>
             <p className="text-[11px] text-slate-400 mt-1">© 2026 Kodex Infosolutions. All Rights Reserved.</p>
           </footer>
         </main>

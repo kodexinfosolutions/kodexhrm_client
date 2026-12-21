@@ -573,9 +573,9 @@ const AdminSettings = () => {
         <div className="page-breadcrumb">
           <span>System</span>
           <span style={{ fontSize: 14 }}>›</span>
-          <span style={{ color: '#00152a', fontWeight: 700 }}>Settings</span>
+          <span style={{ color: '#123B70', fontWeight: 700 }}>Settings</span>
         </div>
-        <h2 style={{ fontFamily: "'Manrope', sans-serif", fontSize: 28, fontWeight: 800, color: '#00152a', margin: '0 0 4px', letterSpacing: '-0.02em' }}>
+        <h2 style={{ fontFamily: "'Manrope', sans-serif", fontSize: 28, fontWeight: 800, color: '#123B70', margin: '0 0 4px', letterSpacing: '-0.02em' }}>
           Enterprise Admin Settings
         </h2>
         <p style={{ color: '#43474d', fontSize: 13, margin: 0, fontFamily: "'Public Sans', sans-serif" }}>
@@ -659,17 +659,17 @@ const AdminSettings = () => {
                   <Switch />
                 </Form.Item>
               </Col>
-              <Col span={6}>
+              <Col xs={24} sm={12} lg={6}>
                 <Form.Item name="allowAdmissionEditAfterApproval" label="Allow Profile Edit After Approval" valuePropName="checked">
                   <Switch />
                 </Form.Item>
               </Col>
-              <Col span={6}>
+              <Col xs={24} sm={12} lg={6}>
                 <Form.Item name="admissionNoAutoGenerate" label="Auto-Generate Employee ID / Code" valuePropName="checked">
                   <Switch />
                 </Form.Item>
               </Col>
-              <Col span={6}>
+              <Col xs={24} sm={12} lg={6}>
                 <Form.Item name="enableIndividualDemotion" label="Enable Role & Designation Reassignments" valuePropName="checked">
                   <Switch />
                 </Form.Item>
@@ -677,31 +677,31 @@ const AdminSettings = () => {
             </Row>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0 16px' }}>
-              <span style={{ width: 3, height: 20, background: '#44ddc1', borderRadius: 9999, display: 'inline-block' }} />
-              <span style={{ fontFamily: "'Manrope', sans-serif", fontSize: 14, fontWeight: 700, color: '#43474d' }}>Core Enterprise Modules</span>
+              <span style={{ width: 4, height: 20, background: '#2878D0', borderRadius: 9999, display: 'inline-block' }} />
+              <span style={{ fontFamily: "'Manrope', sans-serif", fontSize: 14, fontWeight: 800, color: '#123B70' }}>Core Enterprise Modules</span>
             </div>
             <Row gutter={[16, 12]}>
-              <Col span={6}>
+              <Col xs={24} sm={12} lg={6}>
                 <Form.Item name="enableStaffModule" label="Enable Staff Management Module" valuePropName="checked">
                   <Switch />
                 </Form.Item>
               </Col>
-              <Col span={6}>
+              <Col xs={24} sm={12} lg={6}>
                 <Form.Item name="enableFeesModule" label="Enable Payroll & Statutory Module" valuePropName="checked">
                   <Switch />
                 </Form.Item>
               </Col>
-              <Col span={6}>
+              <Col xs={24} sm={12} lg={6}>
                 <Form.Item name="enableShiftModule" label="Enable Shift Management Module" valuePropName="checked">
                   <Switch />
                 </Form.Item>
               </Col>
-              <Col span={6}>
+              <Col xs={24} sm={12} lg={6}>
                 <Form.Item name="enableBiometricModule" label="Enable Biometric / eSSL Integration" valuePropName="checked">
                   <Switch />
                 </Form.Item>
               </Col>
-              <Col span={6}>
+              <Col xs={24} sm={12} lg={6}>
                 <Form.Item name="enableManualOvertimeEntry" label="Enable Manual Overtime Entry" valuePropName="checked">
                   <Switch />
                 </Form.Item>
@@ -709,16 +709,16 @@ const AdminSettings = () => {
             </Row>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0 16px' }}>
-              <span style={{ width: 3, height: 20, background: '#44ddc1', borderRadius: 9999, display: 'inline-block' }} />
-              <span style={{ fontFamily: "'Manrope', sans-serif", fontSize: 14, fontWeight: 700, color: '#43474d' }}>Executive Signatures & Corporate Authorization Seal</span>
+              <span style={{ width: 4, height: 20, background: '#2878D0', borderRadius: 9999, display: 'inline-block' }} />
+              <span style={{ fontFamily: "'Manrope', sans-serif", fontSize: 14, fontWeight: 800, color: '#123B70' }}>Executive Signatures & Corporate Authorization Seal</span>
             </div>
 
             <Row gutter={[16, 16]}>
               {DOCUMENT_ASSET_FIELDS.map((asset) => {
                 const imgSrc = normalizeAssetSrc(documentAssets?.[asset.key]);
                 return (
-                  <Col span={8} key={asset.key}>
-                    <div style={{ border: '1px solid #e5e7eb', borderRadius: 12, padding: 12, background: '#fafafa' }}>
+                  <Col xs={24} sm={12} lg={8} key={asset.key}>
+                    <div style={{ border: '1px solid #E6ECF5', borderRadius: 14, padding: 14, background: '#F7F9FC', height: '100%' }}>
                       <div style={{ fontSize: 12, fontWeight: 700, color: '#374151', marginBottom: 8 }}>{asset.label}</div>
                       <div style={{ height: 80, borderRadius: 8, border: '1px dashed #d1d5db', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 10, overflow: 'hidden' }}>
                         {imgSrc ? (

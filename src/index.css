@@ -7,33 +7,37 @@
    ═══════════════════════════════════════════════════════ */
 
 :root {
-  /* Core palette */
-  --primary: #00152a;
-  --primary-container: #102a43;
+  /* Kodex HRM Blue SaaS Palette */
+  --primary: #123B70;
+  --primary-container: #2878D0;
+  --secondary: #2878D0;
+  --light-accent: #EAF3FF;
   --on-primary: #ffffff;
-  --surface: #f6fafe;
-  --surface-container: #eaeef2;
-  --surface-container-low: #f0f4f8;
-  --surface-container-high: #e4e9ed;
+  --surface: #F7F9FC;
+  --surface-container: #EEF3F9;
+  --surface-container-low: #F4F7FB;
+  --surface-container-high: #E4ECF5;
   --surface-container-lowest: #ffffff;
-  --on-surface: #171c1f;
-  --on-surface-variant: #43474d;
-  --outline-variant: #c3c6ce;
-  --tertiary-accent: #44ddc1;
-  --error: #ba1a1a;
-  --error-container: #ffdad6;
-  --secondary: #44617d;
-  --secondary-container: #bfddfe;
-  --primary-fixed: #d1e4ff;
-  /* Shadows */
-  --shadow-ambient: 0 20px 40px rgba(1, 29, 53, 0.06);
-  --shadow-ambient-sm: 0 10px 20px rgba(1, 29, 53, 0.04);
+  --on-surface: #0F172A;
+  --on-surface-variant: #475569;
+  --outline-variant: #E2E8F0;
+  --tertiary-accent: #2878D0;
+  --error: #DC2626;
+  --error-container: #FEE2E2;
+  --secondary-container: #EAF3FF;
+  --primary-fixed: #DCEBFF;
+  /* Subtle SaaS Shadows */
+  --shadow-ambient: 0 8px 24px rgba(18, 59, 112, 0.06);
+  --shadow-ambient-sm: 0 2px 10px rgba(18, 59, 112, 0.04);
 }
 
-* {
+*,
+*::before,
+*::after {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
+  text-shadow: none !important;
 }
 
 body {
@@ -44,7 +48,12 @@ body {
   color: var(--on-surface);
 }
 
-h1, h2, h3, h4, h5, h6 {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
   font-family: 'Manrope', sans-serif;
   color: var(--primary);
   font-weight: 700;
@@ -206,10 +215,25 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* Stat accent — left border replaced with a subtle tonal distinction */
-.stat-blue .erp-stat-icon { background: rgba(0, 21, 42, 0.06); color: var(--primary); }
-.stat-green .erp-stat-icon { background: rgba(68, 221, 193, 0.12); color: #005145; }
-.stat-orange .erp-stat-icon { background: rgba(186, 26, 26, 0.08); color: var(--error); }
-.stat-red .erp-stat-icon { background: var(--primary); color: #fff; }
+.stat-blue .erp-stat-icon {
+  background: rgba(0, 21, 42, 0.06);
+  color: var(--primary);
+}
+
+.stat-green .erp-stat-icon {
+  background: rgba(68, 221, 193, 0.12);
+  color: #005145;
+}
+
+.stat-orange .erp-stat-icon {
+  background: rgba(186, 26, 26, 0.08);
+  color: var(--error);
+}
+
+.stat-red .erp-stat-icon {
+  background: var(--primary);
+  color: #fff;
+}
 
 /* Special dark stat card (Collection Rate style) */
 .erp-stat-card.stat-dark {
@@ -226,7 +250,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* ── Tables: No-line approach with background shifts ── */
-.ant-table-thead > tr > th {
+.ant-table-thead>tr>th {
   background: transparent !important;
   font-family: 'Public Sans', sans-serif !important;
   font-weight: 700 !important;
@@ -238,11 +262,11 @@ h1, h2, h3, h4, h5, h6 {
   padding: 16px 8px !important;
 }
 
-.ant-table-tbody > tr:hover > td {
+.ant-table-tbody>tr:hover>td {
   background: rgba(240, 244, 248, 0.5) !important;
 }
 
-.ant-table-tbody > tr > td {
+.ant-table-tbody>tr>td {
   border-bottom: 1px solid var(--surface-container-low) !important;
   font-family: 'Public Sans', sans-serif;
   font-size: 13px;
@@ -355,19 +379,19 @@ textarea:focus {
 }
 
 /* Ant Design Textarea */
-.ant-input-textarea > textarea {
+.ant-input-textarea>textarea {
   border: 1px solid #d3d3d3 !important;
   background: white !important;
   border-radius: 8px !important;
   padding: 8px 12px !important;
 }
 
-.ant-input-textarea > textarea:focus {
+.ant-input-textarea>textarea:focus {
   border-color: #2563eb !important;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1) !important;
 }
 
-.ant-input-textarea > textarea:hover {
+.ant-input-textarea>textarea:hover {
   border-color: #999999 !important;
 }
 
@@ -569,13 +593,13 @@ textarea:focus {
   margin-bottom: 0;
 }
 
-.form-field > .label {
+.form-field>.label {
   margin-bottom: 8px;
 }
 
-.form-field > .input,
-.form-field > .file,
-.form-field > .input-icon-wrapper {
+.form-field>.input,
+.form-field>.file,
+.form-field>.input-icon-wrapper {
   width: 100%;
   margin: 0;
 }
@@ -753,16 +777,108 @@ input[type="time"].input::-webkit-calendar-picker-indicator {
   box-shadow: 0 4px 12px rgba(0, 21, 42, 0.2);
 }
 
-/* ── Modal ── */
+/* ── Global Kodex HRM Modal, Drawer & Dialog Standardization ── */
+.ant-modal-mask {
+  background-color: rgba(15, 23, 42, 0.45) !important;
+  backdrop-filter: blur(2px);
+}
+
+.ant-modal-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.ant-modal {
+  top: 0 !important;
+  padding-bottom: 0 !important;
+  margin: 0 auto !important;
+  max-width: calc(100vw - 32px) !important;
+}
+
 .ant-modal-content {
-  border-radius: 20px !important;
-  overflow: hidden;
-  box-shadow: var(--shadow-ambient) !important;
+  border-radius: 16px !important;
+  overflow: hidden !important;
+  background: #ffffff !important;
+  border: 1px solid #E6ECF5 !important;
+  box-shadow: 0 24px 48px rgba(18, 59, 112, 0.14) !important;
+  padding: 0 !important;
 }
 
 .ant-modal-header {
-  border-bottom: none !important;
-  padding: 24px 24px 0 !important;
+  border-bottom: 1px solid #E6ECF5 !important;
+  padding: 18px 24px 14px !important;
+  margin-bottom: 0 !important;
+  background: #ffffff !important;
+}
+
+.ant-modal-title {
+  color: #123B70 !important;
+  font-family: 'Manrope', sans-serif !important;
+  font-weight: 800 !important;
+  font-size: 17px !important;
+  line-height: 1.35 !important;
+}
+
+.ant-modal-close {
+  top: 14px !important;
+  right: 16px !important;
+  border-radius: 10px !important;
+  color: #475569 !important;
+}
+
+.ant-modal-close:hover {
+  background: #EAF3FF !important;
+  color: #123B70 !important;
+}
+
+.ant-modal-body {
+  padding: 20px 24px !important;
+  max-height: calc(100vh - 190px);
+  overflow-y: auto;
+}
+
+.ant-modal-footer {
+  padding: 14px 24px 18px !important;
+  border-top: 1px solid #E6ECF5 !important;
+  margin-top: 0 !important;
+  background: #FAFBFD !important;
+}
+
+.ant-modal-body .ant-form-item-label>label {
+  font-weight: 600 !important;
+  color: #123B70 !important;
+  font-size: 13px !important;
+}
+
+.ant-modal-body .ant-alert-info {
+  background: #EAF3FF !important;
+  border: 1px solid #D4E6FF !important;
+  border-radius: 12px !important;
+}
+
+.ant-modal-confirm .ant-modal-body {
+  padding: 18px 20px !important;
+}
+
+.ant-modal-confirm .ant-modal-confirm-btns {
+  margin-top: 14px !important;
+}
+
+.ant-drawer-content {
+  background: #ffffff !important;
+}
+
+.ant-drawer-header {
+  border-bottom: 1px solid #E6ECF5 !important;
+  padding: 18px 24px !important;
+}
+
+.ant-drawer-title {
+  color: #123B70 !important;
+  font-family: 'Manrope', sans-serif !important;
+  font-weight: 800 !important;
 }
 
 /* ── Sidebar bottom divider ── */
@@ -776,4 +892,152 @@ input[type="time"].input::-webkit-calendar-picker-indicator {
 ::selection {
   background: var(--primary-fixed);
   color: var(--primary);
+}
+
+/* ── Global Blue SaaS Inputs, Search Bars, Selects & Buttons ── */
+.ant-input-affix-wrapper {
+  border-radius: 10px !important;
+  border: 1px solid #DCE6F2 !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.ant-input-affix-wrapper>input.ant-input {
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+.ant-input-affix-wrapper:hover,
+.ant-input-affix-wrapper-focused,
+.ant-input-affix-wrapper:focus-within {
+  border-color: #2878D0 !important;
+  box-shadow: 0 0 0 2px rgba(40, 120, 208, 0.12) !important;
+}
+
+.ant-input:not(.ant-input-borderless) {
+  border-radius: 10px !important;
+  border-color: #DCE6F2 !important;
+}
+
+.ant-input:not(.ant-input-borderless):hover,
+.ant-input:not(.ant-input-borderless):focus {
+  border-color: #2878D0 !important;
+  box-shadow: 0 0 0 2px rgba(40, 120, 208, 0.12) !important;
+}
+
+.ant-select:not(.ant-select-borderless) .ant-select-selector {
+  border-radius: 10px !important;
+  border-color: #DCE6F2 !important;
+  background: #ffffff !important;
+}
+
+.ant-select:not(.ant-select-borderless):hover .ant-select-selector,
+.ant-select-focused:not(.ant-select-borderless) .ant-select-selector {
+  border-color: #2878D0 !important;
+  box-shadow: 0 0 0 2px rgba(40, 120, 208, 0.12) !important;
+}
+
+.ant-picker {
+  border-radius: 10px !important;
+  border-color: #DCE6F2 !important;
+}
+
+.ant-picker:hover,
+.ant-picker-focused {
+  border-color: #2878D0 !important;
+  box-shadow: 0 0 0 2px rgba(40, 120, 208, 0.12) !important;
+}
+
+.ant-btn {
+  border-radius: 10px !important;
+  font-weight: 600 !important;
+}
+
+.ant-btn-primary:not(.ant-btn-dangerous) {
+  background: #123B70 !important;
+  border-color: #123B70 !important;
+  color: #ffffff !important;
+}
+
+.ant-btn-primary:not(.ant-btn-dangerous):hover {
+  background: #2878D0 !important;
+  border-color: #2878D0 !important;
+}
+
+.ant-btn-default:not(.ant-btn-dangerous) {
+  border-color: #DCE6F2 !important;
+  color: #123B70 !important;
+  background: #ffffff !important;
+}
+
+.ant-btn-default:not(.ant-btn-dangerous):hover {
+  border-color: #2878D0 !important;
+  color: #123B70 !important;
+  background: #EAF3FF !important;
+}
+
+/* ── Kodex HRM Skeleton Loading System ── */
+@keyframes kodex-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.kodex-skeleton {
+  background: linear-gradient(90deg, #EAF0F7 25%, #F4F7FB 50%, #EAF0F7 75%);
+  background-size: 200% 100%;
+  animation: kodex-shimmer 1.5s ease-in-out infinite;
+  border-radius: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kodex-skeleton {
+    animation: none;
+    background: #EAF0F7;
+  }
+}
+
+@keyframes kodex-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.kodex-content-enter {
+  animation: kodex-fade-in 0.2s ease-out;
+}
+
+/* ── Ant Design Table Sticky Column & Header Alignment ── */
+.ant-table-thead>tr>th.ant-table-cell {
+  white-space: nowrap;
+}
+
+.ant-table-tbody>tr>td.ant-table-cell-fix-left {
+  background: #ffffff !important;
+  z-index: 2 !important;
+}
+
+.ant-table-tbody>tr:hover>td.ant-table-cell-fix-left {
+  background: #F5F9FF !important;
+}
+
+.ant-table-thead>tr>th.ant-table-cell-fix-left {
+  background: #F4F7FB !important;
+  z-index: 4 !important;
+}
+
+.ant-table-cell-fix-left-last::after {
+  box-shadow: inset 10px 0 8px -8px rgba(18, 59, 112, 0.08) !important;
 }

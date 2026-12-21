@@ -34,6 +34,7 @@ import {
   DownloadOutlined,
 } from "@ant-design/icons";
 import { exportToCSV } from "../../../utils/exportCsv";
+import { TablePageSkeleton, useDelayedLoading } from "../../../components/Skeletons";
 import {
   getBonuses,
   getBonusReports,
@@ -84,6 +85,7 @@ const BonusManagementPage = () => {
   const [staffList, setStaffList] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(false);
+  const showSkeleton = useDelayedLoading(loading && bonuses.length === 0);
   const [activeTab, setActiveTab] = useState("bonuses");
 
   // Filters
@@ -657,8 +659,12 @@ const BonusManagementPage = () => {
     },
   ];
 
+  if (showSkeleton) {
+    return <TablePageSkeleton kpiCount={4} rows={6} />;
+  }
+
   return (
-    <div style={{ padding: 24, maxWidth: 1400, margin: "0 auto" }}>
+    <div className="kodex-content-enter" style={{ padding: 24, maxWidth: 1400, margin: "0 auto" }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
         <div>
