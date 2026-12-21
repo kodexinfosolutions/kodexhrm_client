@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Form, Input, Button, message } from 'antd'
 import { LockOutlined, MailOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
-import logo from '../assets/logos.svg'
+import logo from '../assets/kodex-logo.png'
 import instance from '../utils/axios'
 import { usePermissions } from '../context/PermissionsContext'
 
@@ -59,6 +59,7 @@ const Login = () => {
   const { refresh } = usePermissions()
   const [brandingLogo, setBrandingLogo] = useState('')
   const [brandingName, setBrandingName] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
     const token = localStorage.getItem('token')
@@ -91,6 +92,7 @@ const Login = () => {
 
   const onFinish = async (values) => {
     try {
+      setSubmitting(true)
       const res = await instance.post('/auth/login', values)
       const user = res.data.user
       localStorage.setItem('token', res.data.access_token)
@@ -130,6 +132,8 @@ const Login = () => {
       navigate('/dashboard')
     } catch (err) {
       message.error(err.response?.data?.message || 'Login failed')
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -176,10 +180,23 @@ const Login = () => {
       {/* Left branding panel */}
       <div style={styles.leftPanel}>
         <div style={styles.brandContent}>
-          <div style={styles.logoWrapper}>
+          <div
+            style={{
+              width: 240,
+              height: 84,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 24px',
+              backgroundColor: '#ffffff',
+              borderRadius: '14px',
+              padding: '12px 22px',
+              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.18)',
+            }}
+          >
             <img
               src={brandingLogo || logo}
-              alt={brandingName || 'Enterprise Logo'}
+              alt={brandingName || 'Kodex Infosolutions'}
               style={styles.logo}
               onError={(e) => {
                 if (e.currentTarget.src !== logo) {
@@ -394,9 +411,6 @@ const styles = {
     maxWidth: '100%',
     width: 'auto',
     objectFit: 'contain',
-    borderRadius: '50%',
-    padding: '4px',
-    backgroundColor: '#fff',
   },
   brandTitle: {
     fontFamily: "'Manrope', sans-serif",
