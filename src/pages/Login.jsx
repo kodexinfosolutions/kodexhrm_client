@@ -69,6 +69,9 @@ const Login = () => {
   const onFinish = async (values) => {
     try {
       setSubmitting(true)
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {})
+      }
       const res = await instance.post('/auth/login', values)
       const user = res.data.user
       localStorage.setItem('token', res.data.access_token)
