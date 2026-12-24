@@ -408,14 +408,19 @@ const StaffManagementPage = () => {
 
   const buildEarningsFromGross = (gross, comps = salaryComponents) => {
     const grossVal = Number(gross || 0);
+    const basicRate = Number(statutorySettings?.salaryStructure?.basicRate ?? 50) / 100;
+    const hraRate = Number(statutorySettings?.salaryStructure?.hraRate ?? 30) / 100;
+    const travelRate = Number(statutorySettings?.salaryStructure?.travelAllowanceRate ?? 0) / 100;
+    const otherRate = Number(statutorySettings?.salaryStructure?.otherAllowanceRate ?? 0) / 100;
+
     const earnings = (comps || [])
       .filter((c) => c.type === "EARNING" && !isBusFareComponent(c))
       .map((c) => {
         let val = 0;
-        if (c.code === "BASIC") val = Math.round(grossVal * 0.5);
-        else if (c.code === "DA") val = Math.round(grossVal * 0.15);
-        else if (c.code === "HRA") val = Math.round(grossVal * 0.2);
-        else if (c.code === "CONVEYANCE") val = Math.round(grossVal * 0.1);
+        if (c.code === "BASIC") val = Math.round(grossVal * basicRate);
+        else if (c.code === "HRA") val = Math.round(grossVal * hraRate);
+        else if (c.code === "CONVEYANCE" || c.code === "TRAVEL") val = Math.round(grossVal * travelRate);
+        else if (c.code === "OTHER_ALLOWANCE") val = Math.round(grossVal * otherRate);
         return {
           componentId: c.id,
           name: c.name,
@@ -447,6 +452,8 @@ const StaffManagementPage = () => {
 
   const populateStructureFromSalary = (gross, pf = true, esi = true, comps = salaryComponents) => {
     const earnings = buildEarningsFromGross(gross, comps);
+    const pfEmpRate = Number(statutorySettings?.pf?.employeeRate ?? 12);
+    const esiEmpRate = Number(statutorySettings?.esi?.employeeRate ?? 0.75);
 
     const deductions = (comps || [])
       .filter((c) => {
@@ -467,9 +474,9 @@ const StaffManagementPage = () => {
             : "FIXED",
         value:
           c.code === "PF"
-            ? (pf ? 12 : 0)
+            ? (pf ? pfEmpRate : 0)
             : c.code === "ESI"
-            ? (esi ? 0.75 : 0)
+            ? (esi ? esiEmpRate : 0)
             : Number(c.defaultValue || 0),
         baseComponentId: null,
         isMonthly: true,
