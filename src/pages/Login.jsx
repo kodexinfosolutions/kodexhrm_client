@@ -38,6 +38,17 @@ const Login = () => {
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
+    const exitFs = () => {
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {})
+      }
+    }
+    exitFs()
+    document.addEventListener('fullscreenchange', exitFs)
+    return () => document.removeEventListener('fullscreenchange', exitFs)
+  }, [])
+
+  useEffect(() => {
     const token = localStorage.getItem('token')
     if (token) {
       navigate('/dashboard', { replace: true })
