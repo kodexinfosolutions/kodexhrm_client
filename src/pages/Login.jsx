@@ -149,6 +149,13 @@ const Login = () => {
         .kodex-dark-input input.ant-input::placeholder {
           color: rgba(255, 255, 255, 0.45) !important;
         }
+        .kodex-dark-input input.ant-input:-webkit-autofill,
+        .kodex-dark-input input.ant-input:-webkit-autofill:hover,
+        .kodex-dark-input input.ant-input:-webkit-autofill:focus {
+          -webkit-box-shadow: 0 0 0 1000px #181d27 inset !important;
+          -webkit-text-fill-color: #ffffff !important;
+          transition: background-color 5000s ease-in-out 0s;
+        }
         .kodex-dark-input .ant-input-prefix,
         .kodex-dark-input .ant-input-password-icon {
           color: rgba(255, 255, 255, 0.6) !important;
