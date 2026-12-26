@@ -897,9 +897,13 @@ const AttendancePage = ({ selfOnly: selfOnlyProp } = {}) => {
                  setBulkEntries(prev => prev.map(e => ({ ...e, status: val })));
                }}
              >
-               <Option value="present">Present</Option>
-               <Option value="absent">Absent</Option>
-               <Option value="on_leave">Leave</Option>
+               <Option value="present"><Badge status="success" text="Present" /></Option>
+               <Option value="absent"><Badge status="error" text="Absent" /></Option>
+               <Option value="half_day"><Badge color="#8b5cf6" text="Half Day" /></Option>
+               <Option value="late"><Badge status="warning" text="Late" /></Option>
+               <Option value="on_leave"><Badge status="processing" text="On Leave" /></Option>
+               <Option value="week_off"><Badge color="#64748b" text="Week Off" /></Option>
+               <Option value="holiday"><Badge color="#ec4899" text="Holiday" /></Option>
              </Select>
            </Space>
         </div>
