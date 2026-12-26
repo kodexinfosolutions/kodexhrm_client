@@ -409,7 +409,7 @@ const Dashboard = () => {
         </header>
 
         {/* Main Content Area */}
-        <main className="flex-1 p-3 md:p-5 mt-16 max-w-[1600px] mx-auto w-full flex flex-col justify-between">
+        <main className="flex-1 p-3 md:p-5 mt-16 w-full flex flex-col justify-between">
           <div className="kodex-content-enter">
             <Suspense fallback={<PageSuspenseSkeleton />}>
               {renderContent()}
