@@ -4,6 +4,7 @@ import {
   Table,
   Button,
   Modal,
+  Drawer,
   Select,
   DatePicker,
   Tag,
@@ -1270,45 +1271,48 @@ const PayslipPage = () => {
         )}
       </Modal>
 
-      {/* View & Print Modal */}
-      <Modal
+      {/* View & Print Right-Docked Drawer */}
+      <Drawer
         title={isForm25B ? "Form 25B-cum-Payslip / ஊதிய இரசீது மற்றும் படிவம் 25B" : "Employee Payslip / ஊழியர் ஊதிய இரசீது"}
+        placement="right"
         open={previewModalVisible}
-        onCancel={() => setPreviewModalVisible(false)}
-        footer={[
-          <Button key="close" onClick={() => setPreviewModalVisible(false)}>
-            Close
-          </Button>,
-          <Button
-            key="regen"
-            icon={<SyncOutlined spin={regeneratingId === currentPayslip?.payrollId} />}
-            loading={regeneratingId === currentPayslip?.payrollId}
-            disabled={Boolean(regeneratingId)}
-            onClick={() => setConfirmRecord(currentPayslip)}
-            style={{
-              borderRadius: 8,
-              fontWeight: 600,
-              background: "#eef2ff",
-              borderColor: "#c7d2fe",
-              color: "#3730a3",
-            }}
-          >
-            {regeneratingId === currentPayslip?.payrollId ? "Regenerating..." : "Regenerate"}
-          </Button>,
-          <Button
-            key="pdf"
-            type="primary"
-            icon={<DownloadOutlined />}
-            loading={downloadingPdf}
-            onClick={handleDownloadPDF}
-          >
-            Download PDF
-          </Button>,
-          <Button key="print" icon={<PrinterOutlined />} onClick={handlePrint}>
-            Print
-          </Button>,
-        ]}
-        width={850}
+        onClose={() => setPreviewModalVisible(false)}
+        width={900}
+        footer={
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+            <Button key="close" onClick={() => setPreviewModalVisible(false)}>
+              Close
+            </Button>
+            <Button
+              key="regen"
+              icon={<SyncOutlined spin={regeneratingId === currentPayslip?.payrollId} />}
+              loading={regeneratingId === currentPayslip?.payrollId}
+              disabled={Boolean(regeneratingId)}
+              onClick={() => setConfirmRecord(currentPayslip)}
+              style={{
+                borderRadius: 8,
+                fontWeight: 600,
+                background: "#EAF3FF",
+                borderColor: "#D4E6FF",
+                color: "#123B70",
+              }}
+            >
+              {regeneratingId === currentPayslip?.payrollId ? "Regenerating..." : "Regenerate"}
+            </Button>
+            <Button
+              key="pdf"
+              type="primary"
+              icon={<DownloadOutlined />}
+              loading={downloadingPdf}
+              onClick={handleDownloadPDF}
+            >
+              Download PDF
+            </Button>
+            <Button key="print" icon={<PrinterOutlined />} onClick={handlePrint}>
+              Print
+            </Button>
+          </div>
+        }
       >
         {currentPayslip && (
           <div
@@ -1820,7 +1824,7 @@ const PayslipPage = () => {
             )}
           </div>
         )}
-      </Modal>
+      </Drawer>
 
       {/* Hidden off-screen container for bulk PDF export of all generated slips */}
       {exportingBulkPdf && (
