@@ -184,6 +184,8 @@ const LeaveManagementPage = ({ selfOnly: selfOnlyProp } = {}) => {
     }
   }, [activeTab, filterMonth]);
 
+  const leaveDuration = Form.useWatch("leaveDuration", form) || "FULL";
+
   const handleApply = async () => {
     try {
       const values = await form.validateFields();
@@ -192,14 +194,16 @@ const LeaveManagementPage = ({ selfOnly: selfOnlyProp } = {}) => {
         message.error("Staff ID not found. Please logout and login again.");
         return;
       }
-      const [fromDate, toDate] = values.dateRange;
-      const diffDays = toDate.diff(fromDate, "day") + 1;
+      const isHalfDay = (values.leaveDuration || "FULL") === "HALF";
+      const fromDate = isHalfDay ? values.singleDate : values.dateRange[0];
+      const toDate = isHalfDay ? values.singleDate : values.dateRange[1];
+      const diffDays = isHalfDay ? 0.5 : toDate.diff(fromDate, "day") + 1;
       await applyLeave({
         leaveTypeId: values.leaveTypeId,
         fromDate: fromDate.format("YYYY-MM-DD"),
         toDate: toDate.format("YYYY-MM-DD"),
         days: diffDays,
-        halfDay: false,
+        halfDay: isHalfDay,
         reason: values.reason,
         staffId,
       });
@@ -268,7 +272,16 @@ const LeaveManagementPage = ({ selfOnly: selfOnlyProp } = {}) => {
       dataIndex: "toDate",
       render: (v) => v ? dayjs(v).format("DD MMM YYYY") : "-",
     },
-    { title: "Days", dataIndex: "days" },
+    {
+      title: "Duration / Days",
+      dataIndex: "days",
+      render: (v, r) =>
+        r.halfDay || Number(v) === 0.5 ? (
+          <Tag color="cyan">Half Day (0.5)</Tag>
+        ) : (
+          <span>Full Day ({v})</span>
+        ),
+    },
     {
       title: "Status",
       dataIndex: "status",
@@ -382,8 +395,8 @@ const LeaveManagementPage = ({ selfOnly: selfOnlyProp } = {}) => {
                 activeTab === "approvals"
                   ? applications.filter((a) => normalizeLeaveStatus(a.status) === "PENDING")
                   : activeTab === "my-leaves"
-                  ? myLeaves
-                  : applications
+                    ? myLeaves
+                    : applications
               }
               rowKey="id"
               loading={loading}
@@ -396,7 +409,7 @@ const LeaveManagementPage = ({ selfOnly: selfOnlyProp } = {}) => {
 
       {/* Apply Leave Modal */}
       <Modal title="Apply Leave" open={applyModal} onCancel={() => setApplyModal(false)} onOk={handleApply} width={520}>
-        <Form form={form} layout="vertical">
+        <Form form={form} layout="vertical" initialValues={{ leaveDuration: "FULL" }}>
           {canManageLeave && !isSelfOnly && (
             <Form.Item name="staffId" label="Staff Member">
               <Select placeholder="Select staff (leave empty for self)" allowClear showSearch optionFilterProp="children">
@@ -418,9 +431,21 @@ const LeaveManagementPage = ({ selfOnly: selfOnlyProp } = {}) => {
               ))}
             </Select>
           </Form.Item>
-          <Form.Item name="dateRange" label="Date Range" rules={[{ required: true, message: "Select date range" }]}>
-            <RangePicker style={{ width: "100%" }} />
+          <Form.Item name="leaveDuration" label="Leave Duration" rules={[{ required: true, message: "Select leave duration" }]}>
+            <Select>
+              <Option value="FULL">Full Day</Option>
+              <Option value="HALF">Half Day (0.5 Day)</Option>
+            </Select>
           </Form.Item>
+          {leaveDuration === "HALF" ? (
+            <Form.Item name="singleDate" label="Leave Date" rules={[{ required: true, message: "Select leave date" }]}>
+              <DatePicker style={{ width: "100%" }} />
+            </Form.Item>
+          ) : (
+            <Form.Item name="dateRange" label="Date Range" rules={[{ required: true, message: "Select date range" }]}>
+              <RangePicker style={{ width: "100%" }} />
+            </Form.Item>
+          )}
           <Form.Item name="reason" label="Reason" rules={[{ required: true, message: "Provide reason" }]}>
             <TextArea rows={3} placeholder="Reason for leave" />
           </Form.Item>
