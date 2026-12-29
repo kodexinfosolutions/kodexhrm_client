@@ -111,7 +111,12 @@ const SalaryAbstractPage = () => {
         <div className="flex items-center gap-3">
           <input type="month" value={month} onChange={(e) => setMonth(e.target.value)}
             className="bg-white border-none rounded-xl px-5 py-2.5 text-sm font-bold text-primary shadow-sm outline-none focus:ring-2 focus:ring-primary/20" />
-          <button onClick={exportPDF} className="flex items-center gap-2 bg-primary text-white px-4 py-2.5 rounded-xl text-sm font-bold hover:opacity-90 transition-opacity">
+          <button
+            onClick={exportPDF}
+            disabled={rows.length === 0}
+            title={rows.length === 0 ? "No payroll data for this month. Generate payroll first." : "Export Salary Abstract PDF"}
+            className="flex items-center gap-2 bg-primary text-white px-4 py-2.5 rounded-xl text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+          >
             <span className="material-symbols-outlined text-base">picture_as_pdf</span> Export PDF
           </button>
         </div>
