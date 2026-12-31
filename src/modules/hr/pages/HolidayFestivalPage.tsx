@@ -196,6 +196,103 @@ const HolidayFestivalPage: React.FC = () => {
   const regionalCount = yearHolidays.filter((h) => h.type === 'FESTIVAL').length;
   const selectedDateHolidays = holidaysByDate.get(selectedDateStr) || [];
 
+  const [weeklyOffDays, setWeeklyOffDays] = useState<string[]>(['0']);
+  const [manualMonthlyWorkingDays, setManualMonthlyWorkingDays] = useState<Record<string, number>>({});
+
+  React.useEffect(() => {
+    let active = true;
+    import('../../../utils/axios').then(({ default: axios }) => {
+      axios
+        .get('/hr/working-days-config')
+        .then((res) => {
+          if (!active || !res?.data) return;
+          if (Array.isArray(res.data.weeklyOffDays) && res.data.weeklyOffDays.length > 0) {
+            setWeeklyOffDays(res.data.weeklyOffDays);
+          }
+          if (res.data.monthlyOverrides && typeof res.data.monthlyOverrides === 'object') {
+            setManualMonthlyWorkingDays(res.data.monthlyOverrides);
+          }
+        })
+        .catch(() => {});
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const persistWorkingDaysConfig = async (nextWeeklyOffs: string[], nextOverrides: Record<string, number>) => {
+    try {
+      const { default: axios } = await import('../../../utils/axios');
+      await axios.put('/hr/working-days-config', {
+        weeklyOffDays: nextWeeklyOffs,
+        monthlyOverrides: nextOverrides,
+      });
+      message.success('Working days configuration saved');
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Failed to save working days configuration');
+    }
+  };
+
+  const handleWeeklyOffChange = (vals: string[]) => {
+    const next = vals.length > 0 ? vals : ['0'];
+    setWeeklyOffDays(next);
+    persistWorkingDaysConfig(next, manualMonthlyWorkingDays);
+  };
+
+  const selectedMonthKey = calendarValue.format('YYYY-MM');
+
+  const handleManualWorkingDaysChange = (val: number | null) => {
+    const next = { ...manualMonthlyWorkingDays };
+    if (val === null || val === undefined) {
+      delete next[selectedMonthKey];
+    } else {
+      next[selectedMonthKey] = Number(val);
+    }
+    setManualMonthlyWorkingDays(next);
+    persistWorkingDaysConfig(weeklyOffDays, next);
+  };
+
+  const monthlyStats = useMemo(() => {
+    const totalMonthDays = calendarValue.daysInMonth();
+    const offSet = new Set(weeklyOffDays.map((d) => Number(d)));
+    let weeklyOffCount = 0;
+    const monthStart = calendarValue.startOf('month');
+    for (let i = 0; i < totalMonthDays; i += 1) {
+      if (offSet.has(monthStart.add(i, 'day').day())) {
+        weeklyOffCount += 1;
+      }
+    }
+
+    const monthHolidays = yearHolidays.filter(
+      (h) => dayjs(h.date).format('YYYY-MM') === selectedMonthKey
+    );
+    const paidMonthHolidays = monthHolidays.filter((h) => h.isPaid !== false);
+    const paidWorkingHolidayDates = new Set<string>();
+    for (const h of paidMonthHolidays) {
+      const d = dayjs(h.date);
+      if (!offSet.has(d.day())) {
+        paidWorkingHolidayDates.add(d.format('YYYY-MM-DD'));
+      }
+    }
+
+    const paidOnWorkingDays = paidWorkingHolidayDates.size;
+    const autoWorkingDays = Math.max(0, totalMonthDays - weeklyOffCount - paidOnWorkingDays);
+    const hasManualOverride = manualMonthlyWorkingDays[selectedMonthKey] !== undefined;
+    const allocatedWorkingDays = hasManualOverride
+      ? manualMonthlyWorkingDays[selectedMonthKey]
+      : autoWorkingDays;
+
+    return {
+      totalMonthDays,
+      weeklyOffCount,
+      paidTotalInMonth: paidMonthHolidays.length,
+      paidOnWorkingDays,
+      autoWorkingDays,
+      allocatedWorkingDays,
+      hasManualOverride,
+    };
+  }, [calendarValue, selectedMonthKey, weeklyOffDays, yearHolidays, manualMonthlyWorkingDays]);
+
   const openCreateModal = (dateStr = selectedDateStr) => {
     setEditingHoliday(null);
     holidayForm.resetFields();
@@ -363,14 +460,21 @@ const HolidayFestivalPage: React.FC = () => {
               style={{ width: 190 }}
               options={yearOptions}
             />
-            <Button
-              icon={<SyncOutlined spin={syncingCalendar} />}
-              loading={syncingCalendar}
-              onClick={() => handleSyncGovtRegionalCalendar(selectedYear)}
-              style={{ borderColor: '#7c3aed', color: '#7c3aed', fontWeight: 600 }}
+            <Popconfirm
+              title={`Load preset Govt & Regional holidays for ${selectedYear}?`}
+              description="Existing manual holidays will not be overwritten."
+              onConfirm={() => handleSyncGovtRegionalCalendar(selectedYear)}
+              okText="Yes, Load Presets"
+              cancelText="Cancel"
             >
-              Load Govt &amp; Regional ({selectedYear})
-            </Button>
+              <Button
+                icon={<SyncOutlined spin={syncingCalendar} />}
+                loading={syncingCalendar}
+                style={{ borderColor: '#2878D0', color: '#123B70', fontWeight: 600 }}
+              >
+                Load Govt &amp; Regional ({selectedYear})
+              </Button>
+            </Popconfirm>
             <Button
               type="primary"
               icon={<PlusOutlined />}
@@ -381,50 +485,101 @@ const HolidayFestivalPage: React.FC = () => {
           </Space>
         }
       >
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message={`Paid Leaves under Government & Regional Calendar (${selectedYear})`}
-          description="Paid holidays marked on this calendar automatically grant paid leave (no LOP deduction) across payroll and salary calculations for the current and upcoming years."
-        />
+        {/* Monthly Working Days Allocation */}
+        <div
+          style={{
+            marginBottom: 16,
+            padding: '12px 16px',
+            borderRadius: 12,
+            background: '#EAF3FF',
+            border: '1px solid #D4E6FF',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}
+        >
+          <div>
+            <div style={{ fontWeight: 800, fontSize: 13, color: '#123B70' }}>
+              Monthly Working Days Allocation — {calendarValue.format('MMMM YYYY')}
+            </div>
+            <div style={{ fontSize: 12, color: '#475569' }}>
+              Auto: {monthlyStats.totalMonthDays} Days − {monthlyStats.weeklyOffCount} Weekly Offs − {monthlyStats.paidOnWorkingDays} Paid Holidays = <b>{monthlyStats.autoWorkingDays} Working Days</b>
+            </div>
+          </div>
+          <Space wrap align="center">
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#123B70' }}>Weekly Offs:</span>
+            <Select
+              mode="multiple"
+              value={weeklyOffDays}
+              onChange={handleWeeklyOffChange}
+              style={{ minWidth: 160 }}
+              options={[
+                { value: '0', label: 'Sunday' },
+                { value: '6', label: 'Saturday' },
+                { value: '1', label: 'Monday' },
+                { value: '2', label: 'Tuesday' },
+                { value: '3', label: 'Wednesday' },
+                { value: '4', label: 'Thursday' },
+                { value: '5', label: 'Friday' },
+              ]}
+            />
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#123B70', marginLeft: 4 }}>
+              Manual Working Days:
+            </span>
+            <InputNumber
+              min={0}
+              max={monthlyStats.totalMonthDays}
+              value={monthlyStats.allocatedWorkingDays}
+              onChange={handleManualWorkingDaysChange}
+              style={{ width: 84 }}
+            />
+            {monthlyStats.hasManualOverride && (
+              <Button size="small" onClick={() => handleManualWorkingDaysChange(null)}>
+                Reset Auto
+              </Button>
+            )}
+          </Space>
+        </div>
 
-        {/* Paid Leave Summary Metrics */}
-        <Row gutter={16} style={{ marginBottom: 16 }}>
+        {/* Monthly Summary Cards */}
+        <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
           <Col xs={12} sm={6}>
-            <Card size="small" style={{ borderRadius: 12, background: '#f0fdf4' }}>
+            <Card size="small" style={{ borderRadius: 12 }}>
               <Statistic
-                title={`Paid Leaves (${selectedYear})`}
-                value={paidHolidaysCount}
-                valueStyle={{ color: '#15803d', fontWeight: 800 }}
+                title={`Days in ${calendarValue.format('MMM YYYY')}`}
+                value={monthlyStats.totalMonthDays}
+                valueStyle={{ color: '#123B70', fontWeight: 800 }}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={6}>
+            <Card size="small" style={{ borderRadius: 12 }}>
+              <Statistic
+                title="Weekly Off Days"
+                value={monthlyStats.weeklyOffCount}
+                valueStyle={{ color: '#2878D0', fontWeight: 800 }}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} sm={6}>
+            <Card size="small" style={{ borderRadius: 12 }}>
+              <Statistic
+                title={`Paid Holidays (${calendarValue.format('MMM')})`}
+                value={monthlyStats.paidTotalInMonth}
+                suffix={<span style={{ fontSize: 11, color: '#64748b' }}>({monthlyStats.paidOnWorkingDays} on workdays)</span>}
+                valueStyle={{ color: '#123B70', fontWeight: 800 }}
                 prefix={<CheckCircleOutlined />}
               />
             </Card>
           </Col>
           <Col xs={12} sm={6}>
-            <Card size="small" style={{ borderRadius: 12, background: '#eff6ff' }}>
+            <Card size="small" style={{ borderRadius: 12 }}>
               <Statistic
-                title="National Govt Holidays"
-                value={nationalCount}
-                valueStyle={{ color: '#1d4ed8', fontWeight: 800 }}
-              />
-            </Card>
-          </Col>
-          <Col xs={12} sm={6}>
-            <Card size="small" style={{ borderRadius: 12, background: '#faf5ff' }}>
-              <Statistic
-                title="Regional / Festival Leaves"
-                value={regionalCount}
-                valueStyle={{ color: '#7c3aed', fontWeight: 800 }}
-              />
-            </Card>
-          </Col>
-          <Col xs={12} sm={6}>
-            <Card size="small" style={{ borderRadius: 12, background: '#f8fafc' }}>
-              <Statistic
-                title="Total Marked Holidays"
-                value={yearHolidays.length}
-                valueStyle={{ color: '#0f172a', fontWeight: 800 }}
+                title={monthlyStats.hasManualOverride ? 'Working Days (Manual)' : 'Working Days (Auto)'}
+                value={monthlyStats.allocatedWorkingDays}
+                valueStyle={{ color: '#2878D0', fontWeight: 800 }}
               />
             </Card>
           </Col>

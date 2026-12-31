@@ -1,5 +1,12 @@
 import axios from '../../../utils/axios';
 
+export interface WorkingDaysConfig {
+  weeklyOffDays: string[];
+  monthlyOverrides: Record<string, number>;
+  updatedBy?: string | null;
+  updatedAt?: string | null;
+}
+
 export interface HrSettingsConfig {
   id?: string;
   key: string;
