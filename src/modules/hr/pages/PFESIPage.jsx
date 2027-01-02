@@ -146,8 +146,8 @@ const PFESIPage = () => {
           clLapseMonths: data.clLapseMonths ?? DEFAULT_SETTINGS.clLapseMonths,
         });
       }
-    } catch {
-      setSettings(DEFAULT_SETTINGS);
+    } catch (err) {
+      message.error("Failed to load PF & ESI settings from server");
     }
   };
 
@@ -241,7 +241,7 @@ const PFESIPage = () => {
   const handleSettingsSave = async () => {
     try {
       const values = await settingsForm.validateFields();
-      await updatePFESISettings({
+      const saved = await updatePFESISettings({
         pfEnabled: values.pfEnabled,
         pfEmployeeRate: values.pfEmployeeRate,
         pfEmployerRate: values.pfEmployerRate,
@@ -264,6 +264,10 @@ const PFESIPage = () => {
         otherAllowanceRate: values.otherAllowanceRate,
         clLapseMonths: values.clLapseMonths,
       });
+      await fetchSettings();
+      if (saved) {
+        message.success("PF & ESI settings saved to database");
+      }
       setSettings({
         pf: {
           enabled: values.pfEnabled,
@@ -297,7 +301,6 @@ const PFESIPage = () => {
         },
         clLapseMonths: values.clLapseMonths,
       });
-      message.success("Settings updated");
       setSettingsModal(false);
     } catch (err) {
       message.error(err?.response?.data?.message || "Failed to update settings");
@@ -305,31 +308,36 @@ const PFESIPage = () => {
   };
 
   const openSettings = () => {
-    settingsForm.setFieldsValue({
-      pfEnabled: settings.pf.enabled,
-      pfEmployeeRate: settings.pf.employeeRate,
-      pfEmployerRate: settings.pf.employerRate,
-      pfWageLimit: settings.pf.wageLimit,
-      pfAdminCharges: settings.pf.adminCharges,
-      pfEdliCharges: settings.pf.edliCharges,
-      esiEnabled: settings.esi.enabled,
-      esiEmployeeRate: settings.esi.employeeRate,
-      esiEmployerRate: settings.esi.employerRate,
-      esiWageLimit: settings.esi.wageLimit,
-      esiDailyWageThreshold: settings.esi.dailyWageThreshold ?? 176,
-      psfEnabled: settings.psf?.enabled ?? false,
-      psfEmployeeRate: settings.psf?.employeeRate ?? 0,
-      psfWageLimit: settings.psf?.wageLimit ?? 0,
-      ptEnabled: settings.pt?.enabled,
-      ptAmount: settings.pt?.amount,
-      basicRate: settings.salaryStructure?.basicRate ?? 50,
-      hraRate: settings.salaryStructure?.hraRate ?? 30,
-      travelAllowanceRate: settings.salaryStructure?.travelAllowanceRate ?? 0,
-      otherAllowanceRate: settings.salaryStructure?.otherAllowanceRate ?? 0,
-      clLapseMonths: settings.clLapseMonths ?? 3,
-    });
     setSettingsModal(true);
   };
+
+  useEffect(() => {
+    if (settingsModal) {
+      settingsForm.setFieldsValue({
+        pfEnabled: settings.pf.enabled,
+        pfEmployeeRate: settings.pf.employeeRate,
+        pfEmployerRate: settings.pf.employerRate,
+        pfWageLimit: settings.pf.wageLimit,
+        pfAdminCharges: settings.pf.adminCharges,
+        pfEdliCharges: settings.pf.edliCharges,
+        esiEnabled: settings.esi.enabled,
+        esiEmployeeRate: settings.esi.employeeRate,
+        esiEmployerRate: settings.esi.employerRate,
+        esiWageLimit: settings.esi.wageLimit,
+        esiDailyWageThreshold: settings.esi.dailyWageThreshold ?? 176,
+        psfEnabled: settings.psf?.enabled ?? false,
+        psfEmployeeRate: settings.psf?.employeeRate ?? 0,
+        psfWageLimit: settings.psf?.wageLimit ?? 0,
+        ptEnabled: settings.pt?.enabled,
+        ptAmount: settings.pt?.amount,
+        basicRate: settings.salaryStructure?.basicRate ?? 50,
+        hraRate: settings.salaryStructure?.hraRate ?? 30,
+        travelAllowanceRate: settings.salaryStructure?.travelAllowanceRate ?? 0,
+        otherAllowanceRate: settings.salaryStructure?.otherAllowanceRate ?? 0,
+        clLapseMonths: settings.clLapseMonths ?? 3,
+      });
+    }
+  }, [settingsModal, settings, settingsForm]);
 
   const openEdit = (record) => {
     setEditingStaff(record);
